@@ -491,10 +491,10 @@ func wakeDisplayIfAsleep() {
 
 func mainWindowUnavailableError(_ fallback: String) -> String {
     if isScreenLocked() {
-        return "\(fallback)（macOS 当前处于锁屏状态，WindowServer 不会向 AXUIElement 暴露主窗口；请解锁屏幕，或在使用远程桌面如 UU 远程时关闭锁屏/后台保持唤醒后重试）"
+        return "\(fallback)(macOS가 잠금 화면 상태라 WindowServer가 AXUIElement에 주 창을 보여 주지 않습니다. 화면 잠금을 풀거나, 원격 데스크톱을 쓴다면 잠금을 끄고 깨어 있게 한 뒤 다시 시도하세요)"
     }
     if isDisplayAsleep() {
-        return "\(fallback)（macOS 显示器当前处于休眠/息屏状态，请唤醒屏幕或运行 caffeinate -dimsu 后重试）"
+        return "\(fallback)(macOS 디스플레이가 잠자기/꺼짐 상태입니다. 화면을 깨우거나 caffeinate -dimsu를 실행한 뒤 다시 시도하세요)"
     }
     return fallback
 }
@@ -779,7 +779,7 @@ func conversationMatchesMountDir(_ mw: AXUIElement, mountCanonical: String, allC
 
     // 严禁借用用户自己的普通聊天：仅允许复用带有 gemini-app-run 特征的自动化任务会话
     let isAutomatedTaskConv = joined.contains(".gemini-task/") ||
-        joined.contains("项目工作目录是 ") ||
+        joined.contains("프로젝트 작업 폴더는 ") || joined.contains("项目工作目录是 ") ||
         joined.contains("[gapp-pool]") ||
         joined.contains("绝对路径 ")
     if !isAutomatedTaskConv {
@@ -1045,7 +1045,7 @@ func selectReusableMountedConversation(
             skippedBusyCount: 0,
             preferredBusyCount: 0,
             invalidRegisteredConvIds: [],
-            error: "未能展开或读取 Gemini 侧边栏会话列表"
+            error: "Gemini 사이드바의 대화 목록을 펼치거나 읽지 못했습니다"
         )
     }
 
@@ -1164,14 +1164,14 @@ func selectReusableMountedConversation(
         }
     }
 
-    let invalidHint = invalidRegistered.isEmpty ? "" : "，已登记槽位目录不匹配 \(invalidRegistered.count) 个"
+    let invalidHint = invalidRegistered.isEmpty ? "" : ", 등록된 대화 칸 중 폴더 불일치 \(invalidRegistered.count)개"
     return ReuseSelectionOutcome(
         ok: false,
         convId: nil,
         skippedBusyCount: skippedBusy,
         preferredBusyCount: preferredBusy,
         invalidRegisteredConvIds: invalidRegistered,
-        error: "未找到已挂载 \(mountCanonical) 的空闲可复用会话（忙碌 \(skippedBusy) 个\(invalidHint)）。为避免弹出 ConnectedFolderNSMenu 导致浮窗与抢焦点，默认派发禁止弹窗建槽；请先一次性执行 `gemini-app-run prepare-pool --dir \(mountCanonical)` 预建会话槽位，或显式加 `--allow-folder-menu`。"
+        error: "\(mountCanonical)에 연결된 쉬는 대화 칸이 없습니다(사용 중 \(skippedBusy)개\(invalidHint)). ConnectedFolderNSMenu가 떠서 초점을 뺏지 않도록, 기본 작업 전달에서는 메뉴로 대화 칸을 만들지 않습니다. 먼저 `gemini-app-run prepare-pool --dir \(mountCanonical)`를 한 번 실행해 대화 칸을 만들거나, `--allow-folder-menu`를 직접 붙이세요."
     )
 }
 
@@ -1328,7 +1328,7 @@ func selectModelIfNeeded(
         return (true, startModel, false, [], nil)
     }
     guard let nextItem = findNextModelMenuItem(axApp) else {
-        return (false, startModel, false, [], "未在 Gemini 菜单栏找到「下一个模型 / Next Model」菜单项")
+        return (false, startModel, false, [], "Gemini 메뉴 막대에서 「Next Model」 메뉴를 찾지 못했습니다")
     }
     var seen: [String] = []
     if !startModel.isEmpty { seen.append(startModel) }
@@ -1354,7 +1354,7 @@ func selectModelIfNeeded(
             cur = pressNextModelAndWait(axApp, nextItem: nextItem, prevModel: cur)
         }
         let avail = seen.joined(separator: ", ")
-        return (false, cur, false, seen, "当前模式/账号无法切换到模型「\(target)」，当前可切换模型：\(avail)")
+        return (false, cur, false, seen, "지금 모드나 계정에서는 모델 「\(target)」로 바꿀 수 없습니다. 바꿀 수 있는 모델: \(avail)")
     }
     return (true, cur, true, seen, nil)
 }
@@ -1364,10 +1364,10 @@ func withBackgroundFolderMenu<T>(
     _ handler: (AXUIElement, [AXUIElement]) -> (result: T, keepOpenForOpenPanel: Bool)
 ) -> (ok: Bool, value: T?, error: String?) {
     guard let mw = getMainWindow(axApp) else {
-        return (false, nil, "未找到 Gemini 主窗口")
+        return (false, nil, "Gemini 주 창을 찾지 못했습니다")
     }
     guard let folderBtn = findFolderButton(mw) else {
-        return (false, nil, "未在任务模式界面找到「文件夹」按钮")
+        return (false, nil, "작업 모드 화면에서 「폴더」 버튼을 찾지 못했습니다")
     }
 
     let sem = DispatchSemaphore(value: 0)
@@ -1404,7 +1404,7 @@ func withBackgroundFolderMenu<T>(
             axCancel(staleMenu)
         }
         _ = sem.wait(timeout: .now() + kMenuCloseWaitSec)
-        return (false, nil, "点击「文件夹」按钮后未出现已填充的文件夹菜单(AXMenu)")
+        return (false, nil, "「폴더」 버튼을 눌렀지만 내용이 있는 폴더 메뉴(AXMenu)가 나오지 않았습니다")
     }
 
     let (val, keepOpen) = handler(menu, items)
@@ -1449,12 +1449,12 @@ func handleAllowSheetIfPresent(_ axApp: AXUIElement, expectedBase: String) -> (o
             if let okAlertBtn = axFind(sheet, maxDepth: 6, pred: { axString($0, kAXRoleAttribute) == "AXButton" }) {
                 axPress(okAlertBtn)
             }
-            return (false, "Gemini 拒绝挂载该文件夹：\(msg.isEmpty ? "未知弹窗提示" : msg)")
+            return (false, "Gemini가 이 폴더 연결을 거부했습니다: \(msg.isEmpty ? "내용을 알 수 없는 안내창" : msg)")
         }
     }
 
     guard let finalW = getMainWindow(axApp), hasSelectedFolderChip(finalW, expectedName: expectedBase) else {
-        return (false, "选择文件夹「\(expectedBase)」后界面未确认挂载")
+        return (false, "폴더 「\(expectedBase)」를 골랐지만 화면에서 연결이 확인되지 않았습니다")
     }
     return (true, nil)
 }
@@ -1602,7 +1602,7 @@ func formatFolderMenuMissingOutcome(
             mountDir: "",
             foregroundSec: 0,
             prevAppName: prevAppName,
-            error: "目标目录 \(targetCanonical) 已在 Gemini 授权列表中（已授权：\(authList)），但文件夹菜单为空（菜单未就绪，常见于 Gemini.app 冷启动或主窗口尚未唤醒）。请切到 Gemini.app 主窗口激活一次界面（或手动点一次输入框/文件夹按钮）后重试。"
+            error: "대상 폴더 \(targetCanonical)는 Gemini 허용 목록에 있지만(허용됨: \(authList)) 폴더 메뉴가 비어 있습니다(메뉴가 준비되지 않음. Gemini.app을 막 켰거나 주 창이 아직 깨어나지 않았을 때 흔함). Gemini.app 주 창을 한 번 활성화하거나 입력창/폴더 버튼을 한 번 누른 뒤 다시 시도하세요."
         )
     }
     if targetAuthorized {
@@ -1612,7 +1612,7 @@ func formatFolderMenuMissingOutcome(
             mountDir: "",
             foregroundSec: 0,
             prevAppName: prevAppName,
-            error: "目标目录 \(targetCanonical) 已在 Gemini 授权列表中（已授权：\(authList)），但当前文件夹菜单未出现匹配项（菜单项：\(menuList)）。请切到 Gemini.app 确认当前登录账号及「设置 -> 任务 -> 关联的文件夹」状态，必要时重启 Gemini.app 后重试。"
+            error: "대상 폴더 \(targetCanonical)는 Gemini 허용 목록에 있지만(허용됨: \(authList)) 지금 폴더 메뉴에 맞는 항목이 없습니다(메뉴 항목: \(menuList)). Gemini.app에서 로그인한 계정과 「Settings -> Tasks -> Connected folders」 상태를 확인하고, 필요하면 Gemini.app을 다시 켠 뒤 시도하세요."
         )
     }
     return FolderConnectOutcome(
@@ -1621,7 +1621,7 @@ func formatFolderMenuMissingOutcome(
         mountDir: "",
         foregroundSec: 0,
         prevAppName: prevAppName,
-        error: "目标目录 \(targetCanonical) 不在任何已连接父目录内（当前已授权：\(authList.isEmpty ? "无" : authList)；菜单项：\(menuList.isEmpty ? "空" : menuList)）。请先在 Gemini「设置 -> 任务 -> 关联的文件夹」添加父目录后重试。"
+        error: "대상 폴더 \(targetCanonical)가 연결된 상위 폴더 안에 없습니다(지금 허용됨: \(authList.isEmpty ? "없음" : authList), 메뉴 항목: \(menuList.isEmpty ? "비어 있음" : menuList)). Gemini 「Settings -> Tasks -> Connected folders」에서 상위 폴더를 추가한 뒤 다시 시도하세요."
     )
 }
 
@@ -1684,7 +1684,7 @@ func connectFolderViaMenu(_ axApp: AXUIElement, targetDir: String, preferredMoun
     }
 
     if pick.pressErr != .success {
-        return FolderConnectOutcome(ok: false, mode: "", mountDir: matchedPath, foregroundSec: 0, prevAppName: prevName, error: "点选文件夹菜单项失败（AXError \(pick.pressErr.rawValue)）")
+        return FolderConnectOutcome(ok: false, mode: "", mountDir: matchedPath, foregroundSec: 0, prevAppName: prevName, error: "폴더 메뉴 항목을 누르지 못했습니다(AXError \(pick.pressErr.rawValue))")
     }
 
     let mountBase = URL(fileURLWithPath: matchedPath).lastPathComponent
@@ -1788,7 +1788,7 @@ func dismissBackupLimitCardIfPresent(_ axApp: AXUIElement, waitTimeoutSec: Doubl
 
 func inputAndSendPromptBackground(_ axApp: AXUIElement, prompt: String, skipPostWait: Bool = false) -> (ok: Bool, backupSkipped: Bool, error: String?) {
     guard let mw = getMainWindow(axApp), let ta = findComposerTextArea(mw) else {
-        return (false, false, "未找到任务输入框(AXTextArea)")
+        return (false, false, "작업 입력창(AXTextArea)을 찾지 못했습니다")
     }
 
     var writeOk = false
@@ -1803,7 +1803,7 @@ func inputAndSendPromptBackground(_ axApp: AXUIElement, prompt: String, skipPost
         usleep(150_000)
     }
     if !writeOk {
-        return (false, false, "后台通过 AXValue 向 Gemini 任务输入框写入提示词失败")
+        return (false, false, "뒤에서 AXValue로 Gemini 작업 입력창에 지시문을 넣지 못했습니다")
     }
 
     let hasSend = waitUntil(timeoutSec: kSendEnableTimeoutSec, intervalMs: 60) {
@@ -1817,7 +1817,7 @@ func inputAndSendPromptBackground(_ axApp: AXUIElement, prompt: String, skipPost
     guard hasSend,
           let w = getMainWindow(axApp),
           let sendBtn = axFind(w, maxDepth: 18, pred: { axString($0, "AXIdentifier") == "send_button" }) else {
-        return (false, false, "未找到可用的发送按钮(send_button)")
+        return (false, false, "쓸 수 있는 보내기 버튼(send_button)을 찾지 못했습니다")
     }
 
     func verifySubmitted(timeout: Double) -> Bool {
@@ -1868,7 +1868,7 @@ func inputAndSendPromptBackground(_ axApp: AXUIElement, prompt: String, skipPost
     let submitted = verifySubmitted(timeout: kSubmitVerifyHalfTimeoutSec * 2)
 
     if !submitted {
-        return (false, backupSkipped, "后台点击发送按钮后输入框未清空，任务可能已发出（MAYBE_SENT），为避免重复发送不再重试")
+        return (false, backupSkipped, "뒤에서 보내기 버튼을 눌렀지만 입력창이 비워지지 않았습니다. 이미 보내졌을 수 있어(MAYBE_SENT) 중복을 막기 위해 다시 보내지 않습니다")
     }
 
     if !backupSkipped && dismissBackupLimitCardIfPresent(axApp, waitTimeoutSec: kBackupPromptPostDispatchWaitSec) {
@@ -1911,7 +1911,7 @@ guard let cmd = args.first else {
     emitAndExit(JSONResult(
         ok: false,
         code: 2,
-        error: "用法: gemini-ax-helper <check|dump|resolve-mount|plan-desktop-restore|connect-folder|prepare-pool-slot|dispatch|dismiss-backup-prompt|conv-status|continue-conv|stop-conv|rename-conv> [--dir <路径>] [--mount-dir <路径>] [--conv-id <会话ID>] [--title <标题>] [--prompt <内容>] [--wait-sec <秒>]"
+        error: "사용법: gemini-ax-helper <check|dump|resolve-mount|plan-desktop-restore|connect-folder|prepare-pool-slot|dispatch|dismiss-backup-prompt|conv-status|continue-conv|stop-conv|rename-conv> [--dir <경로>] [--mount-dir <경로>] [--conv-id <대화 ID>] [--title <이름>] [--prompt <내용>] [--wait-sec <초>]"
     ))
 }
 
@@ -1960,7 +1960,7 @@ if cmd == "resolve-mount" {
         }
     }
     if targetDir.isEmpty {
-        emitAndExit(JSONResult(ok: false, code: 2, error: "resolve-mount 需要 --dir 参数"))
+        emitAndExit(JSONResult(ok: false, code: 2, error: "resolve-mount에는 --dir이 필요합니다"))
     }
     let absDir = canonicalPath(targetDir)
     let activeUserAlias = resolveActiveUserAlias()
@@ -1970,7 +1970,7 @@ if cmd == "resolve-mount" {
         emitAndExit(JSONResult(
             ok: true,
             code: 0,
-            message: mode == "exact" ? "目标目录已直接连接" : "已命中预连父目录：\(best)",
+            message: mode == "exact" ? "대상 폴더가 직접 연결되어 있습니다" : "미리 연결된 상위 폴더에 포함됩니다: \(best)",
             folder_mode: mode,
             mount_dir: best,
             target_dir: absDir,
@@ -1982,7 +1982,7 @@ if cmd == "resolve-mount" {
     emitAndExit(JSONResult(
         ok: true,
         code: 0,
-        message: "目标目录不在任何已连接父目录内",
+        message: "대상 폴더가 연결된 상위 폴더 안에 없습니다",
         folder_mode: "unconnected",
         mount_dir: "",
         target_dir: absDir,
@@ -2013,7 +2013,7 @@ if cmd == "plan-desktop-restore" {
     }
     let validStates = Set(["minimized", "hidden", "behind", "front"])
     if !validStates.contains(geminiState) {
-        emitAndExit(JSONResult(ok: false, code: 2, error: "无效的 --gemini-state：\(geminiState)"))
+        emitAndExit(JSONResult(ok: false, code: 2, error: "잘못된 --gemini-state: \(geminiState)"))
     }
     let steps = computeDesktopRestoreSteps(
         geminiPrevState: geminiState,
@@ -2023,7 +2023,7 @@ if cmd == "plan-desktop-restore" {
     emitAndExit(JSONResult(
         ok: true,
         code: 0,
-        message: "桌面恢复计划生成成功",
+        message: "화면 복구 계획을 만들었습니다",
         desktop_restored: !steps.isEmpty,
         gemini_prev_state: geminiState,
         restore_steps: steps,
@@ -2144,7 +2144,7 @@ if cmd == "self-test-rename-fixture" {
     } else if mode == "confirm" {
         matched = isRenameConfirmButton(id: btnId, title: btnTitle, desc: btnDesc, enabled: btnEnabled)
     } else {
-        emitAndExit(JSONResult(ok: false, code: 2, error: "未知 self-test-rename-fixture mode: \(mode)", renamed: false))
+        emitAndExit(JSONResult(ok: false, code: 2, error: "알 수 없는 self-test-rename-fixture mode: \(mode)", renamed: false))
     }
     emitAndExit(JSONResult(
         ok: true,
@@ -2183,7 +2183,7 @@ if cmd == "check" {
         emitAndExit(JSONResult(
             ok: false,
             code: 10,
-            error: "缺少 macOS 辅助功能权限：请打开「系统设置 -> 隐私与安全性 -> 辅助功能」，启用当前终端/宿主应用以及 gemini-ax-helper 的权限后重试（macOS 27.3+ 请在「辅助功能」或「系统与 App 保护覆盖」中授权，支持仅限定给 Gemini.app）。",
+            error: "macOS 손쉬운 사용 권한이 없습니다. 「시스템 설정 -> 개인정보 보호 및 보안 -> 손쉬운 사용」에서 지금 쓰는 터미널/호스트 앱과 gemini-ax-helper를 켠 뒤 다시 시도하세요(macOS 27.3 이상은 「손쉬운 사용」 또는 「시스템 및 앱 보호 재정의」에서 허용하며, Gemini.app에만 한정할 수 있음).",
             trusted: false,
             gemini_running: running,
             gemini_installed: installed,
@@ -2195,16 +2195,16 @@ if cmd == "check" {
         ))
     }
     let checkMsg: String = {
-        if !installed { return "未找到 /Applications/Gemini.app" }
-        if locked { return "辅助功能权限正常，但当前 macOS 处于锁屏状态（WindowServer 暂不暴露主窗口，派发将返回退出码 11）" }
-        if asleep { return "辅助功能权限正常，但显示器当前处于息屏状态（派发前将尝试唤醒）" }
-        return "辅助功能权限与 Gemini.app 状态正常（纯后台零弹窗复用派发就绪）"
+        if !installed { return "/Applications/Gemini.app이 없습니다" }
+        if locked { return "손쉬운 사용 권한은 정상이지만 macOS가 잠금 화면 상태입니다(WindowServer가 주 창을 보여 주지 않아 작업 전달이 종료 코드 11로 끝남)" }
+        if asleep { return "손쉬운 사용 권한은 정상이지만 디스플레이가 꺼져 있습니다(작업 전달 전에 깨워 봅니다)" }
+        return "손쉬운 사용 권한과 Gemini.app 상태가 정상입니다(창을 띄우지 않고 뒤에서 일을 맡길 준비 완료)"
     }()
     emitAndExit(JSONResult(
         ok: installed,
         code: installed ? 0 : 11,
         message: checkMsg,
-        error: installed ? nil : "未安装 /Applications/Gemini.app",
+        error: installed ? nil : "/Applications/Gemini.app이 설치되어 있지 않습니다",
         trusted: true,
         gemini_running: running,
         gemini_installed: installed,
@@ -2220,7 +2220,7 @@ if !trusted {
     emitAndExit(JSONResult(
         ok: false,
         code: 10,
-        error: "缺少 macOS 辅助功能权限：请打开「系统设置 -> 隐私与安全性 -> 辅助功能」，允许当前终端或调用程序控制电脑后重试（macOS 27.3+ 请在「辅助功能」或「系统与 App 保护覆盖」中授权，支持仅限定给 Gemini.app）。",
+        error: "macOS 손쉬운 사용 권한이 없습니다. 「시스템 설정 -> 개인정보 보호 및 보안 -> 손쉬운 사용」에서 지금 쓰는 터미널이나 호출한 앱의 컴퓨터 제어를 허용한 뒤 다시 시도하세요(macOS 27.3 이상은 「손쉬운 사용」 또는 「시스템 및 앱 보호 재정의」에서 허용하며, Gemini.app에만 한정할 수 있음).",
         trusted: false
     ))
 }
@@ -2231,7 +2231,7 @@ if cmd == "composer-ready" {
         emitAndExit(JSONResult(
             ok: false,
             code: 11,
-            error: "Gemini.app 未运行",
+            error: "Gemini.app이 꺼져 있습니다",
             gemini_running: false,
             composer_ready: false,
             composer_has_draft: false,
@@ -2243,7 +2243,7 @@ if cmd == "composer-ready" {
         emitAndExit(JSONResult(
             ok: false,
             code: 11,
-            error: mainWindowUnavailableError("未找到 Gemini 主窗口"),
+            error: mainWindowUnavailableError("Gemini 주 창을 찾지 못했습니다"),
             gemini_running: true,
             composer_ready: false,
             composer_has_draft: false,
@@ -2261,8 +2261,8 @@ if cmd == "composer-ready" {
     emitAndExit(JSONResult(
         ok: hasComposer,
         code: hasComposer ? 0 : 11,
-        message: hasComposer ? "主窗口输入框已就绪" : "主窗口输入框(AXTextArea)尚未就绪",
-        error: hasComposer ? nil : "主窗口输入框(AXTextArea)尚未就绪",
+        message: hasComposer ? "주 창 입력창이 준비됐습니다" : "주 창 입력창(AXTextArea)이 아직 준비되지 않았습니다",
+        error: hasComposer ? nil : "주 창 입력창(AXTextArea)이 아직 준비되지 않았습니다",
         gemini_running: true,
         composer_ready: hasComposer,
         composer_has_draft: hasDraft,
@@ -2273,12 +2273,12 @@ if cmd == "composer-ready" {
 
 if cmd == "dump" {
     guard let app = ensureGeminiRunning() else {
-        fputs("未找到或无法启动 /Applications/Gemini.app\n", stderr)
+        fputs("/Applications/Gemini.app을 찾지 못했거나 켜지 못했습니다\n", stderr)
         exit(11)
     }
     let axApp = AXUIElementCreateApplication(app.processIdentifier)
     guard let mw = ensureMainWindow(axApp, app: app) else {
-        fputs("未找到 Gemini 主窗口\n", stderr)
+        fputs("Gemini 주 창을 찾지 못했습니다\n", stderr)
         exit(11)
     }
     dumpAXTree(mw, depth: 0, maxDepth: 18)
@@ -2297,12 +2297,12 @@ if cmd == "connect-folder" {
         }
     }
     if targetDir.isEmpty {
-        emitAndExit(JSONResult(ok: false, code: 2, error: "connect-folder 需要 --dir 参数"))
+        emitAndExit(JSONResult(ok: false, code: 2, error: "connect-folder에는 --dir이 필요합니다"))
     }
     var isDir: ObjCBool = false
     let absDir = canonicalPath(targetDir)
     guard FileManager.default.fileExists(atPath: absDir, isDirectory: &isDir), isDir.boolValue else {
-        emitAndExit(JSONResult(ok: false, code: 2, error: "目标目录不存在：\(absDir)"))
+        emitAndExit(JSONResult(ok: false, code: 2, error: "대상 폴더가 없습니다: \(absDir)"))
     }
 
     let activeUserAlias = resolveActiveUserAlias()
@@ -2311,7 +2311,7 @@ if cmd == "connect-folder" {
         emitAndExit(JSONResult(
             ok: true,
             code: 0,
-            message: "目录已在 Gemini Connected folders 中，无需重复连接",
+            message: "이미 Gemini Connected folders에 있는 폴더라 다시 연결할 필요가 없습니다",
             folder_mode: "already_connected",
             mount_dir: absDir,
             target_dir: absDir,
@@ -2325,7 +2325,7 @@ if cmd == "connect-folder" {
     emitAndExit(JSONResult(
         ok: false,
         code: 13,
-        error: "目录 \(absDir) 尚未加入 Gemini「已连接的文件夹」。为防止切前台与窗口浮起，已禁用自动弹 NSOpenPanel；请手动在 Gemini「设置 -> 已连接的文件夹」添加 \(absDir) 一次，随后执行 `gemini-app-run prepare-pool --dir \(absDir)` 即可全程纯后台零弹窗派活。",
+        error: "폴더 \(absDir)가 아직 Gemini 「Connected folders」에 없습니다. 창이 앞으로 튀어나오지 않도록 NSOpenPanel 자동 실행은 막혀 있습니다. Gemini 「Settings -> Tasks -> Connected folders」에서 \(absDir)를 한 번 직접 추가한 뒤 `gemini-app-run prepare-pool --dir \(absDir)`를 실행하면 그다음부터는 창 없이 뒤에서 일을 맡길 수 있습니다.",
         folder_mode: "unconnected",
         target_dir: absDir,
         foreground_sec: 0.0,
@@ -2346,7 +2346,7 @@ if cmd == "prepare-pool-slot" {
         }
     }
     if targetDir.isEmpty {
-        emitAndExit(JSONResult(ok: false, code: 2, error: "prepare-pool-slot 需要 --dir 参数"))
+        emitAndExit(JSONResult(ok: false, code: 2, error: "prepare-pool-slot에는 --dir이 필요합니다"))
     }
     let absDir = canonicalPath(targetDir)
     let connected = readAuthorizedConnectedFolders()
@@ -2354,20 +2354,20 @@ if cmd == "prepare-pool-slot" {
         emitAndExit(JSONResult(
             ok: false,
             code: 13,
-            error: "目录 \(absDir) 未在 Gemini 已连接目录中，请先在 Gemini 设置里添加后再建槽。",
+            error: "폴더 \(absDir)가 Gemini에 연결되어 있지 않습니다. Gemini 설정에서 먼저 추가한 뒤 대화 칸을 만드세요.",
             folder_mode: "unconnected",
             target_dir: absDir
         ))
     }
     guard let app = ensureGeminiRunning() else {
-        emitAndExit(JSONResult(ok: false, code: 11, error: "无法启动或连接 /Applications/Gemini.app"))
+        emitAndExit(JSONResult(ok: false, code: 11, error: "/Applications/Gemini.app을 켜거나 연결하지 못했습니다"))
     }
     let axApp = AXUIElementCreateApplication(app.processIdentifier)
     guard let mw = ensureMainWindow(axApp, app: app) else {
         emitAndExit(JSONResult(
             ok: false,
             code: 11,
-            error: mainWindowUnavailableError("Gemini.app 已运行但未能获取主窗口"),
+            error: mainWindowUnavailableError("Gemini.app은 켜져 있지만 주 창을 얻지 못했습니다"),
             screen_locked: isScreenLocked(),
             display_asleep: isDisplayAsleep()
         ))
@@ -2385,17 +2385,17 @@ if cmd == "prepare-pool-slot" {
 
     guard startNewTask(axApp, mw) else {
         let r = ensureRestored()
-        emitAndExit(JSONResult(ok: false, code: 12, error: "未能新建对话或切换到任务模式", prev_app: snapshot.prevAppName, desktop_restored: r.restored, gemini_prev_state: snapshot.geminiPrevState, restore_steps: r.steps, restore_sec: r.elapsedSec))
+        emitAndExit(JSONResult(ok: false, code: 12, error: "새 대화를 만들거나 작업 모드로 바꾸지 못했습니다", prev_app: snapshot.prevAppName, desktop_restored: r.restored, gemini_prev_state: snapshot.geminiPrevState, restore_steps: r.steps, restore_sec: r.elapsedSec))
     }
     let conn = connectFolderViaMenu(axApp, targetDir: bestRoot, preferredMountDir: bestRoot)
     let r = ensureRestored()
     if !conn.ok {
-        emitAndExit(JSONResult(ok: false, code: 13, error: conn.error ?? "挂载父目录失败", target_dir: absDir, prev_app: snapshot.prevAppName, desktop_restored: r.restored, gemini_prev_state: snapshot.geminiPrevState, restore_steps: r.steps, restore_sec: r.elapsedSec))
+        emitAndExit(JSONResult(ok: false, code: 13, error: conn.error ?? "상위 폴더 연결 실패", target_dir: absDir, prev_app: snapshot.prevAppName, desktop_restored: r.restored, gemini_prev_state: snapshot.geminiPrevState, restore_steps: r.steps, restore_sec: r.elapsedSec))
     }
-    let initPrompt = "[gapp-pool] 初始化后台复用会话槽位（mount=\(bestRoot)），请只回复 OK，不要修改任何文件。"
+    let initPrompt = "[gapp-pool] 뒤에서 다시 쓸 대화 칸을 준비하는 메시지입니다(mount=\(bestRoot)). 파일은 하나도 바꾸지 말고 OK라고만 답하세요."
     let sent = inputAndSendPromptBackground(axApp, prompt: initPrompt)
     if !sent.ok {
-        emitAndExit(JSONResult(ok: false, code: 14, error: sent.error ?? "初始化槽位发送失败", mount_dir: bestRoot, prev_app: snapshot.prevAppName, desktop_restored: r.restored, gemini_prev_state: snapshot.geminiPrevState, restore_steps: r.steps, restore_sec: r.elapsedSec))
+        emitAndExit(JSONResult(ok: false, code: 14, error: sent.error ?? "대화 칸 준비 메시지를 보내지 못했습니다", mount_dir: bestRoot, prev_app: snapshot.prevAppName, desktop_restored: r.restored, gemini_prev_state: snapshot.geminiPrevState, restore_steps: r.steps, restore_sec: r.elapsedSec))
     }
     var newConvId = ""
     _ = waitUntil(timeoutSec: 5.0, intervalMs: 120) {
@@ -2440,7 +2440,7 @@ if cmd == "prepare-pool-slot" {
     emitAndExit(JSONResult(
         ok: true,
         code: 0,
-        message: slotIdleReady ? "已预建挂载 \(bestRoot) 的空闲复用会话槽位" : "已预建挂载 \(bestRoot) 的复用会话槽位（仍在等待初始化回复结束）",
+        message: slotIdleReady ? "\(bestRoot)에 연결된 쉬는 대화 칸을 만들었습니다" : "\(bestRoot)에 연결된 대화 칸을 만들었습니다(준비 답변이 끝나기를 기다리는 중)",
         folder_mode: conn.mode,
         mount_dir: bestRoot,
         target_dir: absDir,
@@ -2461,7 +2461,7 @@ if cmd == "dismiss-backup-prompt" {
         emitAndExit(JSONResult(
             ok: true,
             code: 0,
-            message: "Gemini.app 未运行，无需处理备份上限提示",
+            message: "Gemini.app이 꺼져 있어 백업 한도 안내를 처리할 필요가 없습니다",
             gemini_running: false,
             backup_skipped: false
         ))
@@ -2471,7 +2471,7 @@ if cmd == "dismiss-backup-prompt" {
         emitAndExit(JSONResult(
             ok: true,
             code: 0,
-            message: "Gemini 主窗口未打开，无需处理备份上限提示",
+            message: "Gemini 주 창이 열려 있지 않아 백업 한도 안내를 처리할 필요가 없습니다",
             gemini_running: true,
             backup_skipped: false
         ))
@@ -2480,7 +2480,7 @@ if cmd == "dismiss-backup-prompt" {
     emitAndExit(JSONResult(
         ok: true,
         code: 0,
-        message: skipped ? "已后台点击备份上限提示卡片的「继续」按钮" : "未发现备份上限提示卡片",
+        message: skipped ? "백업 한도 안내 카드의 「계속」 버튼을 뒤에서 눌렀습니다" : "백업 한도 안내 카드가 없습니다",
         gemini_running: true,
         backup_skipped: skipped
     ))
@@ -2529,12 +2529,12 @@ if cmd == "dispatch" {
         }
     }
     if targetDir.isEmpty || prompt.isEmpty {
-        emitAndExit(JSONResult(ok: false, code: 2, error: "dispatch 需要 --dir 与 --prompt 参数"))
+        emitAndExit(JSONResult(ok: false, code: 2, error: "dispatch에는 --dir과 --prompt가 필요합니다"))
     }
     var isDir: ObjCBool = false
     let absDir = canonicalPath(targetDir)
     guard FileManager.default.fileExists(atPath: absDir, isDirectory: &isDir), isDir.boolValue else {
-        emitAndExit(JSONResult(ok: false, code: 2, error: "目标项目文件夹不存在：\(absDir)"))
+        emitAndExit(JSONResult(ok: false, code: 2, error: "대상 프로젝트 폴더가 없습니다: \(absDir)"))
     }
 
     let connected = readAuthorizedConnectedFolders()
@@ -2547,7 +2547,7 @@ if cmd == "dispatch" {
         emitAndExit(JSONResult(
             ok: false,
             code: 13,
-            error: "目标目录 \(absDir) 不在任何已连接父目录内。请先在 Gemini「设置 -> 已连接的文件夹」添加父目录，再执行 `gemini-app-run prepare-pool --dir <父目录>`。",
+            error: "대상 폴더 \(absDir)가 연결된 상위 폴더 안에 없습니다. Gemini 「Settings -> Tasks -> Connected folders」에서 상위 폴더를 먼저 추가한 뒤 `gemini-app-run prepare-pool --dir <상위 폴더>`를 실행하세요.",
             folder_mode: "unconnected",
             target_dir: absDir,
             foreground_sec: 0.0
@@ -2556,14 +2556,14 @@ if cmd == "dispatch" {
 
     let prevName = NSWorkspace.shared.frontmostApplication?.localizedName ?? ""
     guard let app = ensureGeminiRunning() else {
-        emitAndExit(JSONResult(ok: false, code: 11, error: "无法启动或连接 /Applications/Gemini.app"))
+        emitAndExit(JSONResult(ok: false, code: 11, error: "/Applications/Gemini.app을 켜거나 연결하지 못했습니다"))
     }
     let axApp = AXUIElementCreateApplication(app.processIdentifier)
     guard let mw = ensureMainWindow(axApp, app: app) else {
         emitAndExit(JSONResult(
             ok: false,
             code: 11,
-            error: mainWindowUnavailableError("Gemini.app 已运行但未能获取主窗口"),
+            error: mainWindowUnavailableError("Gemini.app은 켜져 있지만 주 창을 얻지 못했습니다"),
             screen_locked: isScreenLocked(),
             display_asleep: isDisplayAsleep()
         ))
@@ -2601,7 +2601,7 @@ if cmd == "dispatch" {
             emitAndExit(JSONResult(
                 ok: false,
                 code: 12,
-                error: "未能新建对话或切换到 Gemini 任务模式",
+                error: "새 대화를 만들거나 Gemini 작업 모드로 바꾸지 못했습니다",
                 prev_app: snapshot.prevAppName,
                 desktop_restored: r.restored,
                 gemini_prev_state: snapshot.geminiPrevState,
@@ -2616,7 +2616,7 @@ if cmd == "dispatch" {
             emitAndExit(JSONResult(
                 ok: false,
                 code: 13,
-                error: conn.error ?? "连接项目文件夹失败",
+                error: conn.error ?? "프로젝트 폴더 연결 실패",
                 folder_mode: conn.mode,
                 mount_dir: conn.mountDir,
                 target_dir: absDir,
@@ -2635,7 +2635,7 @@ if cmd == "dispatch" {
             emitAndExit(JSONResult(
                 ok: false,
                 code: 14,
-                error: sent.error ?? "发送任务失败",
+                error: sent.error ?? "작업을 보내지 못했습니다",
                 folder_mode: folderMode,
                 mount_dir: conn.mountDir,
                 target_dir: absDir,
@@ -2662,7 +2662,7 @@ if cmd == "dispatch" {
         emitAndExit(JSONResult(
             ok: true,
             code: 0,
-            message: "任务已通过显式菜单建槽派发到 Gemini.app",
+            message: "허용된 메뉴로 대화 칸을 만들어 Gemini.app에 작업을 맡겼습니다",
             folder_mode: folderMode,
             mount_dir: conn.mountDir,
             target_dir: absDir,
@@ -2683,7 +2683,7 @@ if cmd == "dispatch" {
         emitAndExit(JSONResult(
             ok: false,
             code: 13,
-            error: reuse.error ?? "未找到可复用的空闲已挂载会话",
+            error: reuse.error ?? "다시 쓸 수 있는 쉬는 대화 칸을 찾지 못했습니다",
             folder_mode: folderMode,
             mount_dir: resolvedMount,
             target_dir: absDir,
@@ -2705,7 +2705,7 @@ if cmd == "dispatch" {
             emitAndExit(JSONResult(
                 ok: false,
                 code: 14,
-                error: mRes.error ?? "切换模型失败",
+                error: mRes.error ?? "모델을 바꾸지 못했습니다",
                 folder_mode: folderMode,
                 mount_dir: resolvedMount,
                 target_dir: absDir,
@@ -2726,7 +2726,7 @@ if cmd == "dispatch" {
         emitAndExit(JSONResult(
             ok: false,
             code: 14,
-            error: sent.error ?? "发送任务失败",
+            error: sent.error ?? "작업을 보내지 못했습니다",
             folder_mode: folderMode,
             mount_dir: resolvedMount,
             target_dir: absDir,
@@ -2745,7 +2745,7 @@ if cmd == "dispatch" {
     emitAndExit(JSONResult(
         ok: true,
         code: 0,
-        message: sent.backupSkipped ? "任务已零弹窗复用会话后台派发（已自动跳过备份上限提示）" : "任务已零弹窗复用会话后台派发",
+        message: sent.backupSkipped ? "창을 띄우지 않고 기존 대화 칸으로 작업을 맡겼습니다(백업 한도 안내는 자동으로 건너뜀)" : "창을 띄우지 않고 기존 대화 칸으로 작업을 맡겼습니다",
         folder_mode: folderMode,
         mount_dir: resolvedMount,
         target_dir: absDir,
@@ -2858,13 +2858,13 @@ if cmd == "conv-status" {
         }
     }
     if convId.isEmpty {
-        emitAndExit(JSONResult(ok: false, code: 2, error: "conv-status 需要 --conv-id 参数"))
+        emitAndExit(JSONResult(ok: false, code: 2, error: "conv-status에는 --conv-id가 필요합니다"))
     }
     guard let app = getGeminiApp() else {
         emitAndExit(JSONResult(
             ok: true,
             code: 0,
-            message: "Gemini.app 未运行",
+            message: "Gemini.app이 꺼져 있습니다",
             gemini_running: false,
             conv_id: convId,
             conv_found: false,
@@ -2875,7 +2875,7 @@ if cmd == "conv-status" {
     let axApp = AXUIElementCreateApplication(app.processIdentifier)
     let tSidebar0 = CFAbsoluteTimeGetCurrent()
     guard ensureSidebarVisible(axApp), getMainWindow(axApp) != nil else {
-        emitAndExit(JSONResult(ok: true, code: 0, message: "未能读取 Gemini 主窗口或侧边栏", gemini_running: true, conv_id: convId, conv_found: false, in_progress: false, needs_attention: false))
+        emitAndExit(JSONResult(ok: true, code: 0, message: "Gemini 주 창이나 사이드바를 읽지 못했습니다", gemini_running: true, conv_id: convId, conv_found: false, in_progress: false, needs_attention: false))
     }
     let ensureSidebarMs = round((CFAbsoluteTimeGetCurrent() - tSidebar0) * 10000.0) / 10.0
     let tFind0 = CFAbsoluteTimeGetCurrent()
@@ -2888,7 +2888,7 @@ if cmd == "conv-status" {
         emitAndExit(JSONResult(
             ok: true,
             code: 0,
-            message: "侧边栏未找到该会话",
+            message: "사이드바에 이 대화가 없습니다",
             gemini_running: true,
             conv_id: convId,
             conv_found: false,
@@ -2934,7 +2934,7 @@ if cmd == "conv-status" {
     emitAndExit(JSONResult(
         ok: true,
         code: 0,
-        message: needsAttention ? "会话需要注意(等待确认)" : (inProgress ? "会话进行中" : "会话已停止"),
+        message: needsAttention ? "대화가 주의 필요(확인 대기) 상태입니다" : (inProgress ? "대화가 진행 중입니다" : "대화가 멈췄습니다"),
         gemini_running: true,
         conv_id: convId,
         conv_found: true,
@@ -2980,15 +2980,15 @@ if cmd == "continue-conv" {
         }
     }
     if convId.isEmpty || mountDir.isEmpty || prompt.isEmpty {
-        emitAndExit(JSONResult(ok: false, code: 2, error: "continue-conv 需要 --conv-id、--mount-dir 与 --prompt 参数"))
+        emitAndExit(JSONResult(ok: false, code: 2, error: "continue-conv에는 --conv-id, --mount-dir, --prompt가 필요합니다"))
     }
     let mountCanonical = canonicalPath(mountDir)
     guard let app = getGeminiApp() else {
-        emitAndExit(JSONResult(ok: false, code: 11, error: "Gemini.app 未运行，无法续跑", conv_id: convId, continued: false))
+        emitAndExit(JSONResult(ok: false, code: 11, error: "Gemini.app이 꺼져 있어 이어서 진행할 수 없습니다", conv_id: convId, continued: false))
     }
     let axApp = AXUIElementCreateApplication(app.processIdentifier)
     guard ensureSidebarVisible(axApp), getMainWindow(axApp) != nil else {
-        emitAndExit(JSONResult(ok: false, code: 11, error: "未能读取 Gemini 主窗口或侧边栏，无法续跑", conv_id: convId, continued: false))
+        emitAndExit(JSONResult(ok: false, code: 11, error: "Gemini 주 창이나 사이드바를 읽지 못했습니다. 이어서 진행할 수 없습니다", conv_id: convId, continued: false))
     }
     dismissStaleDialogs(axApp)
 
@@ -3006,7 +3006,7 @@ if cmd == "continue-conv" {
         finishContinue(JSONResult(
             ok: false,
             code: 13,
-            error: "防串话护栏拦截：侧边栏未找到本件租用的会话 \(convId)",
+            error: "대화 섞임 방지로 막음: 사이드바에 이 작업이 쓰는 대화 \(convId)가 없습니다",
             mount_dir: mountCanonical,
             conv_id: convId,
             conv_found: false,
@@ -3020,7 +3020,7 @@ if cmd == "continue-conv" {
         finishContinue(JSONResult(
             ok: true,
             code: 0,
-            message: "侧边栏显示会话需要注意(等待确认)，跳过续跑",
+            message: "사이드바에 대화가 주의 필요(확인 대기)로 표시되어 이어서 진행을 건너뜁니다",
             mount_dir: mountCanonical,
             conv_id: convId,
             conv_found: true,
@@ -3035,7 +3035,7 @@ if cmd == "continue-conv" {
         finishContinue(JSONResult(
             ok: true,
             code: 0,
-            message: "侧边栏显示会话仍在进行中，跳过续跑",
+            message: "사이드바에 대화가 아직 진행 중으로 표시되어 이어서 진행을 건너뜁니다",
             mount_dir: mountCanonical,
             conv_id: convId,
             conv_found: true,
@@ -3069,7 +3069,7 @@ if cmd == "continue-conv" {
             finishContinue(JSONResult(
                 ok: false,
                 code: 14,
-                error: "后台切换到会话 \(convId) 失败（AXError \(pressErr.rawValue)）",
+                error: "뒤에서 대화 \(convId)로 바꾸지 못했습니다(AXError \(pressErr.rawValue))",
                 mount_dir: mountCanonical,
                 conv_id: convId,
                 conv_found: true,
@@ -3087,7 +3087,7 @@ if cmd == "continue-conv" {
         finishContinue(JSONResult(
             ok: false,
             code: 14,
-            error: "切换到会话 \(convId) 后等待输入框就绪超时",
+            error: "대화 \(convId)로 바꾼 뒤 입력창이 준비되기를 기다리다 시간이 초과됐습니다",
             mount_dir: mountCanonical,
             conv_id: convId,
             conv_found: true,
@@ -3098,7 +3098,7 @@ if cmd == "continue-conv" {
     usleep(120_000) // 依据: 等待右侧正文与目录芯片完成渲染; 实测: 80-120ms 稳定
 
     guard let wCheck = getMainWindow(axApp) else {
-        finishContinue(JSONResult(ok: false, code: 11, error: "切换会话后主窗口句柄失效", conv_id: convId, continued: false))
+        finishContinue(JSONResult(ok: false, code: 11, error: "대화를 바꾼 뒤 주 창 연결이 끊겼습니다", conv_id: convId, continued: false))
     }
 
     // 切入本件会话后二次核对正文 stop_button，防止侧边栏文案滞后导致向仍在跑的会话发续跑
@@ -3106,7 +3106,7 @@ if cmd == "continue-conv" {
         finishContinue(JSONResult(
             ok: true,
             code: 0,
-            message: "正文检测到 stop_button，会话仍在进行中，跳过续跑",
+            message: "본문에 stop_button이 있어 대화가 아직 진행 중입니다. 이어서 진행을 건너뜁니다",
             mount_dir: mountCanonical,
             conv_id: convId,
             conv_found: true,
@@ -3125,7 +3125,7 @@ if cmd == "continue-conv" {
             finishContinue(JSONResult(
                 ok: true,
                 code: 0,
-                message: "切入本件会话发现备份上限提示并已后台点击继续，暂不消耗续跑次数",
+                message: "이 작업의 대화로 바꾸니 백업 한도 안내가 있어 뒤에서 계속을 눌렀습니다. 이어서 진행 횟수는 아직 쓰지 않습니다",
                 mount_dir: mountCanonical,
                 backup_skipped: true,
                 conv_id: convId,
@@ -3146,7 +3146,7 @@ if cmd == "continue-conv" {
         finishContinue(JSONResult(
             ok: false,
             code: 13,
-            error: "防串话护栏拦截：会话 \(convId) 正文未包含本件挂载路径 \(mountCanonical) 或目录标签不匹配，拒绝发送续跑提示",
+            error: "대화 섞임 방지로 막음: 대화 \(convId) 본문에 이 작업의 연결 경로 \(mountCanonical)가 없거나 폴더 표시 불일치라서 이어서 진행 요청을 보내지 않습니다",
             mount_dir: mountCanonical,
             conv_id: convId,
             conv_found: true,
@@ -3160,7 +3160,7 @@ if cmd == "continue-conv" {
         finishContinue(JSONResult(
             ok: false,
             code: 14,
-            error: "会话 \(convId) 当前输入框不可用，无法发送续跑提示",
+            error: "대화 \(convId)의 입력창을 지금 쓸 수 없어 이어서 진행 요청을 보낼 수 없습니다",
             mount_dir: mountCanonical,
             conv_id: convId,
             conv_found: true,
@@ -3180,7 +3180,7 @@ if cmd == "continue-conv" {
             finishContinue(JSONResult(
                 ok: false,
                 code: 14,
-                error: mRes.error ?? "在原会话切换模型失败",
+                error: mRes.error ?? "원래 대화에서 모델을 바꾸지 못했습니다",
                 mount_dir: mountCanonical,
                 conv_id: convId,
                 conv_found: true,
@@ -3200,7 +3200,7 @@ if cmd == "continue-conv" {
         finishContinue(JSONResult(
             ok: false,
             code: 14,
-            error: sent.error ?? "在原会话发送续跑提示失败",
+            error: sent.error ?? "원래 대화에 이어서 진행 요청을 보내지 못했습니다",
             mount_dir: mountCanonical,
             backup_skipped: sent.backupSkipped,
             conv_id: convId,
@@ -3217,7 +3217,7 @@ if cmd == "continue-conv" {
     finishContinue(JSONResult(
         ok: true,
         code: 0,
-        message: pressFallbackSelected ? "会话已处于选中态，已在原会话发送续跑提示" : "已在原会话发送续跑提示",
+        message: pressFallbackSelected ? "이미 선택된 대화라 그대로 이어서 진행 요청을 보냈습니다" : "원래 대화에 이어서 진행 요청을 보냈습니다",
         mount_dir: mountCanonical,
         backup_skipped: sent.backupSkipped,
         conv_id: convId,
@@ -3253,14 +3253,14 @@ if cmd == "stop-conv" || cmd == "click-stop" {
         }
     }
     if convId.isEmpty {
-        emitAndExit(JSONResult(ok: false, code: 2, error: "\(cmd) 需要 --conv-id 参数", stopped: false))
+        emitAndExit(JSONResult(ok: false, code: 2, error: "\(cmd)에는 --conv-id가 필요합니다", stopped: false))
     }
     guard let app = getGeminiApp() else {
-        emitAndExit(JSONResult(ok: false, code: 11, error: "Gemini.app 未运行，无法停止会话", conv_id: convId, stopped: false))
+        emitAndExit(JSONResult(ok: false, code: 11, error: "Gemini.app이 꺼져 있어 대화를 멈출 수 없습니다", conv_id: convId, stopped: false))
     }
     let axApp = AXUIElementCreateApplication(app.processIdentifier)
     guard ensureSidebarVisible(axApp), getMainWindow(axApp) != nil else {
-        emitAndExit(JSONResult(ok: false, code: 11, error: "未能读取 Gemini 主窗口或侧边栏，无法停止会话", conv_id: convId, stopped: false))
+        emitAndExit(JSONResult(ok: false, code: 11, error: "Gemini 주 창이나 사이드바를 읽지 못했습니다. 대화를 멈출 수 없습니다", conv_id: convId, stopped: false))
     }
     let search = findSidebarConversationWithScroll(axApp, convId: convId)
     func finishStop(_ res: JSONResult) -> Never {
@@ -3275,7 +3275,7 @@ if cmd == "stop-conv" || cmd == "click-stop" {
         finishStop(JSONResult(
             ok: false,
             code: 13,
-            error: "侧边栏未找到会话 \(convId)，无法停止",
+            error: "사이드바에 대화 \(convId)가 없어 멈출 수 없습니다",
             conv_id: convId,
             conv_found: false,
             in_progress: false,
@@ -3293,11 +3293,11 @@ if cmd == "stop-conv" || cmd == "click-stop" {
             return state.btnSelected || state.btnValueSelected || state.parentRowSelected
         }
         guard selected else {
-            finishStop(JSONResult(ok: false, code: 14, error: "未确认已切到目标会话", conv_id: convId, stopped: false))
+            finishStop(JSONResult(ok: false, code: 14, error: "대상 대화로 바뀌었는지 확인하지 못했습니다", conv_id: convId, stopped: false))
         }
     }
     guard let mw = getMainWindow(axApp) else {
-        finishStop(JSONResult(ok: false, code: 11, error: "切换会话后主窗口句柄失效", conv_id: convId, conv_found: true, stopped: false))
+        finishStop(JSONResult(ok: false, code: 11, error: "대화를 바꾼 뒤 주 창 연결이 끊겼습니다", conv_id: convId, conv_found: true, stopped: false))
     }
     // 依据: stop_button 深度上限 18，与 conv-status / continue-conv 现有扫描深度一致。
     let stopDepth = 18
@@ -3307,7 +3307,7 @@ if cmd == "stop-conv" || cmd == "click-stop" {
         finishStop(JSONResult(
             ok: true,
             code: 0,
-            message: "会话已处于停止状态",
+            message: "대화가 이미 멈춰 있습니다",
             conv_id: convId,
             conv_found: true,
             in_progress: false,
@@ -3323,7 +3323,7 @@ if cmd == "stop-conv" || cmd == "click-stop" {
             finishStop(JSONResult(
                 ok: false,
                 code: 14,
-                error: "点击 stop_button 失败（AXError \(perr.rawValue)）",
+                error: "stop_button을 누르지 못했습니다(AXError \(perr.rawValue))",
                 conv_id: convId,
                 conv_found: true,
                 in_progress: true,
@@ -3344,7 +3344,7 @@ if cmd == "stop-conv" || cmd == "click-stop" {
         finishStop(JSONResult(
             ok: true,
             code: 0,
-            message: "已点击停止并确认会话停下",
+            message: "멈춤을 누르고 대화가 멈춘 것을 확인했습니다",
             conv_id: convId,
             conv_found: true,
             in_progress: false,
@@ -3357,7 +3357,7 @@ if cmd == "stop-conv" || cmd == "click-stop" {
     finishStop(JSONResult(
         ok: false,
         code: 14,
-        error: "点击停止后等待 \(String(format: "%.1f", waitSec))s 超时，会话仍在运行",
+        error: "멈춤을 누른 뒤 \(String(format: "%.1f", waitSec))초 기다렸지만 대화가 아직 실행 중입니다",
         conv_id: convId,
         conv_found: true,
         in_progress: true,
@@ -3385,16 +3385,16 @@ if cmd == "rename-conv" {
     }
     newTitle = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
     if convId.isEmpty || newTitle.isEmpty {
-        emitAndExit(JSONResult(ok: false, code: 2, error: "rename-conv 需要 --conv-id 与 --title 参数", renamed: false))
+        emitAndExit(JSONResult(ok: false, code: 2, error: "rename-conv에는 --conv-id와 --title이 필요합니다", renamed: false))
     }
     guard let app = getGeminiApp() else {
-        emitAndExit(JSONResult(ok: false, code: 11, error: "Gemini.app 未运行，无法重命名会话", conv_id: convId, renamed: false))
+        emitAndExit(JSONResult(ok: false, code: 11, error: "Gemini.app이 꺼져 있어 대화 이름을 바꿀 수 없습니다", conv_id: convId, renamed: false))
     }
     if app.isHidden {
         emitAndExit(JSONResult(
             ok: false,
             code: 14,
-            error: "Gemini.app 当前处于最小化或隐藏状态，跳过重命名以避免 macOS 滞后弹出 AXSheet（保持普通后台窗口即可正常静默重命名）",
+            error: "Gemini.app이 최소화되었거나 숨겨져 있습니다. 나중에 AXSheet가 뒤늦게 뜨지 않도록 이름 바꾸기를 건너뜁니다(보통의 뒤쪽 창이면 조용히 바꿀 수 있음)",
             conv_id: convId,
             renamed: false
         ))
@@ -3404,13 +3404,13 @@ if cmd == "rename-conv" {
         emitAndExit(JSONResult(
             ok: false,
             code: 14,
-            error: "Gemini.app 当前处于最小化或隐藏状态，跳过重命名以避免 macOS 滞后弹出 AXSheet（保持普通后台窗口即可正常静默重命名）",
+            error: "Gemini.app이 최소화되었거나 숨겨져 있습니다. 나중에 AXSheet가 뒤늦게 뜨지 않도록 이름 바꾸기를 건너뜁니다(보통의 뒤쪽 창이면 조용히 바꿀 수 있음)",
             conv_id: convId,
             renamed: false
         ))
     }
     guard ensureSidebarVisible(axApp), getMainWindow(axApp) != nil else {
-        emitAndExit(JSONResult(ok: false, code: 11, error: "未能读取 Gemini 主窗口或侧边栏，无法重命名会话", conv_id: convId, renamed: false))
+        emitAndExit(JSONResult(ok: false, code: 11, error: "Gemini 주 창이나 사이드바를 읽지 못했습니다. 대화 이름을 바꿀 수 없습니다", conv_id: convId, renamed: false))
     }
     dismissStaleDialogs(axApp)
     let search = findSidebarConversationWithScroll(axApp, convId: convId)
@@ -3426,7 +3426,7 @@ if cmd == "rename-conv" {
         finishRename(JSONResult(
             ok: false,
             code: 13,
-            error: "侧边栏未找到会话 \(convId)，无法重命名",
+            error: "사이드바에 대화 \(convId)가 없어 이름을 바꿀 수 없습니다",
             conv_id: convId,
             conv_found: false,
             renamed: false
@@ -3577,7 +3577,7 @@ if cmd == "rename-conv" {
         finishRename(JSONResult(
             ok: false,
             code: 14,
-            error: "未能打开侧边栏会话菜单（未找到更多菜单按钮且 AXShowMenu 未弹出菜单）",
+            error: "사이드바 대화 메뉴를 열지 못했습니다(더 보기 버튼이 없고 AXShowMenu로도 메뉴가 뜨지 않음)",
             conv_id: convId,
             conv_found: true,
             renamed: false
@@ -3588,7 +3588,7 @@ if cmd == "rename-conv" {
         finishRename(JSONResult(
             ok: false,
             code: 14,
-            error: "侧边栏会话菜单未找到「重命名/Rename」菜单项，已取消不盲点",
+            error: "사이드바 대화 메뉴에 「Rename」 항목이 없어, 아무거나 누르지 않고 취소했습니다",
             conv_id: convId,
             conv_found: true,
             renamed: false
@@ -3601,7 +3601,7 @@ if cmd == "rename-conv" {
         finishRename(JSONResult(
             ok: false,
             code: 14,
-            error: "点击重命名菜单项失败（AXError \(pressRenameErr.rawValue)）",
+            error: "이름 바꾸기 메뉴를 누르지 못했습니다(AXError \(pressRenameErr.rawValue))",
             conv_id: convId,
             conv_found: true,
             renamed: false
@@ -3671,7 +3671,7 @@ if cmd == "rename-conv" {
         finishRename(JSONResult(
             ok: false,
             code: 14,
-            error: "点击重命名后未找到标题输入框(AXTextField)，已自动尝试关闭残留弹窗",
+            error: "이름 바꾸기를 눌렀지만 이름 입력칸(AXTextField)이 없어, 남은 창을 자동으로 닫아 보았습니다",
             conv_id: convId,
             conv_found: true,
             renamed: false
@@ -3684,7 +3684,7 @@ if cmd == "rename-conv" {
         finishRename(JSONResult(
             ok: false,
             code: 14,
-            error: "写入重命名标题失败（AXError \(setErr.rawValue)）",
+            error: "새 이름을 입력하지 못했습니다(AXError \(setErr.rawValue))",
             conv_id: convId,
             conv_found: true,
             renamed: false
@@ -3717,7 +3717,7 @@ if cmd == "rename-conv" {
         finishRename(JSONResult(
             ok: false,
             code: 14,
-            error: "未能确认提交重命名标题（未找到确认按钮且 AXConfirm 失败）",
+            error: "새 이름이 저장됐는지 확인하지 못했습니다(확인 버튼이 없고 AXConfirm도 실패)",
             conv_id: convId,
             conv_found: true,
             renamed: false
@@ -3744,7 +3744,7 @@ if cmd == "rename-conv" {
     finishRename(JSONResult(
         ok: true,
         code: 0,
-        message: "已重命名会话",
+        message: "대화 이름을 바꿨습니다",
         conv_id: convId,
         conv_found: true,
         sidebar_desc: descAfter,
@@ -3755,16 +3755,16 @@ if cmd == "rename-conv" {
 
 if cmd == "read-model" {
     guard let app = getGeminiApp() else {
-        emitAndExit(JSONResult(ok: false, code: 11, error: "Gemini.app 未运行，无法读取模型档位", model_readable: false))
+        emitAndExit(JSONResult(ok: false, code: 11, error: "Gemini.app이 꺼져 있어 모델 단계를 읽을 수 없습니다", model_readable: false))
     }
     let axApp = AXUIElementCreateApplication(app.processIdentifier)
     guard getMainWindow(axApp) != nil else {
-        emitAndExit(JSONResult(ok: false, code: 11, error: "未能读取 Gemini 主窗口，无法读取模型档位", model_readable: false))
+        emitAndExit(JSONResult(ok: false, code: 11, error: "Gemini 주 창을 읽지 못했습니다. 모델 단계를 읽을 수 없습니다", model_readable: false))
     }
     if let name = readCurrentModelName(axApp) {
-        emitAndExit(JSONResult(ok: true, code: 0, message: "读取到模型档位控件", model_tier: name, model_readable: true))
+        emitAndExit(JSONResult(ok: true, code: 0, message: "모델 단계 표시를 읽었습니다", model_tier: name, model_readable: true))
     }
-    emitAndExit(JSONResult(ok: true, code: 0, message: "AX 树未暴露模型/思考档位控件，读不到", model_readable: false))
+    emitAndExit(JSONResult(ok: true, code: 0, message: "AX 트리에 모델/생각 단계 표시가 없어 읽을 수 없습니다", model_readable: false))
 }
 
-emitAndExit(JSONResult(ok: false, code: 2, error: "未知子命令：\(cmd)"))
+emitAndExit(JSONResult(ok: false, code: 2, error: "알 수 없는 하위 명령: \(cmd)"))

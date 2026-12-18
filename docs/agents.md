@@ -78,9 +78,9 @@ macOS 下的 GUI 桌面应用（Antigravity、ChatGPT/Codex 桌面端、Cursor�
 
 ---
 
-## 派活 Prompt 书写建议
+## 작업을 맡기는 프롬프트 쓰는 법
 
-指挥主 Agent 把任务交给 Gemini App 时，尽量包含三要素（可直接复用 [examples/brief-template.md](../examples/brief-template.md)）：
-1. **明确项目绝对路径**（位于 Gemini 已连接父目录内，如 `/Users/<你>/projects/my-app`）；
-2. **明确允许修改范围与禁止事项**；
-3. **给出本地验收命令**（如 `pytest` / `npm test`），要求把实测输出写入 `result.md` 并在末行写 `DONE`。
+주 에이전트에게 Gemini 앱에 일을 맡기라고 할 때는 다음 세 가지를 넣으세요([examples/brief-template.md](../examples/brief-template.md)를 그대로 써도 됩니다).
+1. **프로젝트의 절대 경로**(Gemini에 연결된 상위 폴더 안이어야 함. 예: `/Users/<나>/projects/my-app`)
+2. **바꿔도 되는 범위와 하면 안 되는 일**
+3. **이 Mac에서 돌릴 확인 명령**(예: `pytest` / `npm test`)과, 실제 출력을 `result.md`에 적고 마지막 줄에 `DONE`을 적으라는 요구

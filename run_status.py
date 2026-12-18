@@ -12,8 +12,8 @@ import time
 from pathlib import Path
 
 
-STOP_MESSAGE = 'Gemini App 出问题,已停工;修好后再重派'
-UNMOUNTED_MESSAGE = 'Gemini App 没连这个目录,请先在设置中关联父目录'
+STOP_MESSAGE = 'Gemini 앱에 문제가 생겨 작업을 멈췄습니다. 고친 뒤 다시 맡기세요'
+UNMOUNTED_MESSAGE = 'Gemini 앱에 이 폴더가 연결되어 있지 않습니다. 설정에서 상위 폴더를 먼저 연결하세요'
 PAUSE_FILE = 'gemini-app-paused'
 # 依据: 任务书规定同类问题半小时内不重复告警。
 FAILURE_STREAK = 3  # 依据: 池内最近三件同类失败即停派。
@@ -116,7 +116,7 @@ def writes_summary(brief, result, events):
     if not STORE_WORDS.search(NEGATED.sub('', brief)):
         return ''
     evidence = []
-    heading = re.compile(r'^\s*(?:#+\s*)?(?:\*\*)?(?:已完成的写入|已经写出去的|已写入|已完成写入)(?:\*\*)?\s*[:：]?\s*(.*)$')
+    heading = re.compile(r'^\s*(?:#+\s*)?(?:\*\*)?(?:완료된 쓰기 작업|已完成的写入|已经写出去的|已写入|已完成写入)(?:\*\*)?\s*[:：]?\s*(.*)$')
     completed = re.compile(r'(?:已(?:成功)?(?:创建|发布|上架|写入|写回|更新|改价|提交|新增)|(?:创建|发布|上架|写入|改价)成功)')
     unrelated = re.compile(r'^(?:无|暂无|未|没有|待|尚未|否|计划)(?:$|[\s，。:：]|[^\d])')
     for source in [result] + [
@@ -139,8 +139,8 @@ def writes_summary(brief, result, events):
             if (entry and entry != 'DONE' and (in_section or completed.search(entry))
                     and not unrelated.match(entry) and entry not in evidence):
                 evidence.append(entry)
-    body = '\n'.join(f'- {line}' for line in evidence) or '未核到写入,请先现查店里'
-    return '## 已完成的写入\n' + body + '\n\n'
+    body = '\n'.join(f'- {line}' for line in evidence) or '쓰기 작업을 확인하지 못했습니다. 실제 상태를 먼저 조회하세요'
+    return '## 완료된 쓰기 작업\n' + body + '\n\n'
 
 
 def register_outcome(run, failure, route, directory):
@@ -166,5 +166,5 @@ def register_outcome(run, failure, route, directory):
                 write_json(pause, {'reason': failure, 'at': datetime.datetime.now().astimezone().isoformat()})
             records['paused'] = True
         if failure and failure != 'paused':
-            print(f'Gemini App 异常记录 · {run} · 类型 {failure} · 目录 {directory}', file=sys.stderr)
+            print(f'Gemini 앱 오류 기록 · {run} · 종류 {failure} · 폴더 {directory}', file=sys.stderr)
         write_json(ledger, records)

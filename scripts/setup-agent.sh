@@ -174,7 +174,7 @@ PY
   echo "✓ 已写入 Codex MCP: ${cfg}（重启 Codex / ChatGPT 桌面端生效）"
 
   if [[ "$NO_AGENTS_MD" -eq 0 && -f "$SNIPPET_SRC" ]]; then
-    if [[ -f "$agents_md" ]] && grep -Fq "使用 Gemini App 当子代理" "$agents_md"; then
+    if [[ -f "$agents_md" ]] && grep -Fq -e "Gemini 앱을 하위 에이전트로 쓰기" -e "使用 Gemini App 当子代理" "$agents_md"; then
       echo "✓ $agents_md 已包含 Gemini App 子代理规则（跳过重复追加）"
     else
       if [[ -f "$agents_md" ]]; then

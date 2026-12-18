@@ -158,8 +158,8 @@ fi
 
 if [[ -x "$INSTALL_DIR/gemini-app-run" ]]; then
   POOL_OUT="$("$INSTALL_DIR/gemini-app-run" pool-status 2>&1 || true)"
-  if [[ "$POOL_OUT" == *"状态=idle"* ]]; then
-    IDLE_CNT="$(echo "$POOL_OUT" | grep -c "状态=idle" || true)"
+  if [[ "$POOL_OUT" == *"상태=idle"* ]]; then
+    IDLE_CNT="$(echo "$POOL_OUT" | grep -c "상태=idle" || true)"
     ok "会话复用池存在 ${IDLE_CNT} 个空闲槽位"
   else
     warn "会话复用池暂无空闲槽位（运行 gemini-app-run prepare-pool --dir <已连父目录> --count 2）"

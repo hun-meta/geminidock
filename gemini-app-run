@@ -220,9 +220,11 @@ APP_POST_RESTART_PROBE_TIMEOUT_SEC = 20.0
 # 依据: brief 约定结果交回自检不合格时同会话最多自动追问 2 轮，仍不达标则降级为 partial 交回主线，避免无限循环
 MAX_QUALITY_FOLLOWUPS = 2
 # 依据: 统一交回五段式必填章节（与 Codex 交付规范对齐）
-QUALITY_REQUIRED_SECTIONS = ("结果", "改动", "验证", "没做完", "要我接手")
+QUALITY_REQUIRED_SECTIONS = ("결과", "변경", "검증", "못 끝낸 일", "이어받을 일")
+# 예전 중국어 지시서로 받은 결과도 같은 항목으로 인정합니다.
+QUALITY_SECTION_LEGACY = {"결과": "结果", "변경": "改动", "검증": "验证", "못 끝낸 일": "没做完", "이어받을 일": "要我接手"}
 # 依据: brief 约定首行含 [重] 或 [方案] 时切最强思考档，其余用默认档
-MODEL_TIER_HEAVY_MARKERS = ("[重]", "[方案]")
+MODEL_TIER_HEAVY_MARKERS = ("[깊게]", "[설계]", "[重]", "[方案]")
 
 # 退出码约定:
 # 0   - 成功 (result.md 出现末行 DONE)
@@ -291,16 +293,16 @@ def ensure_helper_binary() -> Path:
             need_build = True
     if need_build:
         if not HELPER_SRC.exists():
-            eprint(f"错误：找不到辅助程序源码 {HELPER_SRC}")
+            eprint(f"오류: 보조 프로그램 소스가 없습니다: {HELPER_SRC}")
             sys.exit(15)
         swiftc = shutil.which("swiftc")
         if not swiftc:
             eprint(
-                "错误：未检测到 swiftc，无法为当前 Mac 架构编译 gemini-ax-helper。\n"
-                "请先安装 Xcode Command Line Tools：xcode-select --install"
+                "오류: swiftc가 없어 이 Mac에 맞는 gemini-ax-helper를 빌드할 수 없습니다.\n"
+                "먼저 Xcode Command Line Tools를 설치하세요: xcode-select --install"
             )
             sys.exit(15)
-        eprint(f"正在为 {platform.machine()} 编译 macOS 辅助功能助手 gemini-ax-helper ...")
+        eprint(f"{platform.machine()}용 macOS 손쉬운 사용 보조 프로그램 gemini-ax-helper를 빌드하는 중...")
         tmp_bin = HELPER_BIN.with_name(f".gemini-ax-helper.tmp.{os.getpid()}")
         try:
             res = subprocess.run(
@@ -319,7 +321,7 @@ def ensure_helper_binary() -> Path:
                 text=True,
             )
             if res.returncode != 0:
-                eprint(f"错误：编译 gemini-ax-helper 失败：\n{res.stderr.strip()}")
+                eprint(f"오류: gemini-ax-helper 빌드 실패:\n{res.stderr.strip()}")
                 sys.exit(15)
             os.chmod(tmp_bin, 0o755)
             os.replace(tmp_bin, HELPER_BIN)
@@ -407,8 +409,8 @@ def record_lock_busy_alert(task_id: str, conv_id: str, busy_sec: float) -> bool:
     """连续抢不到派发锁超过阈值时，记录一次本地告警。"""
     mins = busy_sec / 60.0
     text = (
-        f"Gemini App 派发锁拥堵｜任务：{task_id}｜会话：{conv_id or '(未知)'}｜"
-        f"已连续 {mins:.1f} 分钟({int(busy_sec)}s) 抢不到 dispatch.lock，请排查是否卡死或并发过高"
+        f"Gemini 앱 작업 전달 잠금 정체 | 작업: {task_id} | 대화: {conv_id or '(모름)'} | "
+        f"{mins:.1f}분({int(busy_sec)}초) 동안 dispatch.lock을 얻지 못했습니다. 멈췄거나 동시 작업이 너무 많은지 확인하세요"
     )
     return record_local_alert("lock_busy", text)
 
@@ -422,9 +424,9 @@ def record_app_restart_event(
 ) -> bool:
     """Gemini App 自动重启后记录本地恢复事件（原因、前后耗时、续跑数）。"""
     text = (
-        f"Gemini App 自动重启恢复｜原因：{reason}｜"
-        f"耗时：{before_timing} -> {after_timing}｜"
-        f"续跑会话：{resumed_count}/{total_busy}"
+        f"Gemini 앱 자동 재시작 | 이유: {reason} | "
+        f"시간: {before_timing} -> {after_timing} | "
+        f"이어서 진행한 대화: {resumed_count}/{total_busy}"
     )
     return record_local_alert("app_restart", text)
 
@@ -558,7 +560,7 @@ def evaluate_app_slow(
     if len(recent_cs) >= SLOW_CONV_STATUS_WINDOW and cs_median > SLOW_CONV_STATUS_MEDIAN_SEC:
         return (
             True,
-            f"最近 {len(recent_cs)} 次 conv-status 中位数 {cs_median:.1f}s > {SLOW_CONV_STATUS_MEDIAN_SEC:.1f}s",
+            f"최근 conv-status {len(recent_cs)}회 중앙값 {cs_median:.1f}초 > {SLOW_CONV_STATUS_MEDIAN_SEC:.1f}초",
             {
                 "reason_type": "conv_status_slow",
                 "conv_status_median_sec": round(cs_median, 2),
@@ -571,7 +573,7 @@ def evaluate_app_slow(
     if len(recent_dp) >= SLOW_DISPATCH_TIMEOUT_STREAK and all(bool(m.get("timeout")) for m in recent_dp):
         return (
             True,
-            f"连续 {len(recent_dp)} 次 dispatch 超时",
+            f"작업 전달 {len(recent_dp)}회 연속 시간 초과",
             {
                 "reason_type": "dispatch_timeout_streak",
                 "timeout_streak": len(recent_dp),
@@ -695,7 +697,7 @@ def restart_gemini_app_process(probe_conv_id: str = "") -> tuple[bool, str, floa
             timeout=APP_QUIT_CMD_TIMEOUT_SEC,
         )
     except Exception as exc:
-        eprint(f"[gemini-app-run] 警告：osascript quit Gemini 异常：{exc}")
+        eprint(f"[gemini-app-run] 경고: osascript로 Gemini를 끄는 중 문제 발생: {exc}")
 
     quit_deadline = time.monotonic() + APP_QUIT_WAIT_SEC
     while time.monotonic() < quit_deadline:
@@ -725,7 +727,7 @@ def restart_gemini_app_process(probe_conv_id: str = "") -> tuple[bool, str, floa
         )
     except Exception as exc:
         elapsed = max(0.0, time.monotonic() - t0)
-        return False, f"启动失败({exc})", elapsed
+        return False, f"실행 실패({exc})", elapsed
 
     launch_deadline = time.monotonic() + APP_LAUNCH_WAIT_SEC
     window_ready = False
@@ -754,8 +756,8 @@ def restart_gemini_app_process(probe_conv_id: str = "") -> tuple[bool, str, floa
 
     elapsed = max(0.0, time.monotonic() - t0)
     if not window_ready:
-        return False, f"主窗口未就绪(重启耗时 {elapsed:.1f}s)", elapsed
-    return True, f"重启后 {probe_name} {probe_sec:.1f}s（总重启耗时 {elapsed:.1f}s）", elapsed
+        return False, f"주 창이 준비되지 않음(재시작 {elapsed:.1f}초)", elapsed
+    return True, f"재시작 후 {probe_name} {probe_sec:.1f}초(전체 재시작 {elapsed:.1f}초)", elapsed
 
 
 def _project_dir_for_task(task_id: str, fallback_mount: str) -> Path:
@@ -791,10 +793,10 @@ def resume_busy_conversations_locked(pool: dict) -> tuple[int, int]:
         c_code, c_data = continue_conv_locked(cid, mount_dir or str(project_dir), cont_prompt)
         if c_code == 0 and c_data.get("ok") and (c_data.get("continued") or c_data.get("in_progress")):
             resumed += 1
-            eprint(f"[gemini-app-run] App 重启后已触发会话 {cid}（任务 {task_id or '未知'}）续跑。")
+            eprint(f"[gemini-app-run] 앱 재시작 후 대화 {cid}(작업 {task_id or '모름'})를 이어서 진행시켰습니다.")
         else:
             eprint(
-                f"[gemini-app-run] 警告：App 重启后触发会话 {cid} 续跑未确认成功："
+                f"[gemini-app-run] 경고: 앱 재시작 후 대화 {cid}가 이어서 진행되는지 확인하지 못했습니다: "
                 f"{c_data.get('error') or c_code}"
             )
     return resumed, len(busy_items)
@@ -874,27 +876,27 @@ def maybe_auto_restart_gemini_app_locked(
     if is_slow:
         reason = slow_reason
         if details.get("reason_type") == "conv_status_slow":
-            before_timing = f"conv-status 中位数 {details['conv_status_median_sec']:.1f}s"
+            before_timing = f"conv-status 중앙값 {details['conv_status_median_sec']:.1f}초"
         else:
-            before_timing = f"连续 {details.get('timeout_streak', SLOW_DISPATCH_TIMEOUT_STREAK)} 次 dispatch 超时"
+            before_timing = f"작업 전달 {details.get('timeout_streak', SLOW_DISPATCH_TIMEOUT_STREAK)}회 연속 시간 초과"
         has_draft, draft_len, draft_text = inspect_composer_draft(include_text=True)
         if has_draft:
             draft_backup_path = backup_composer_draft(draft_text)
             if draft_backup_path is not None:
-                eprint(f"[gemini-app-run] 检测到输入框未发送草稿（{draft_len} 字），故障重启前已备份至 {draft_backup_path}")
+                eprint(f"[gemini-app-run] 입력창에 보내지 않은 글({draft_len}자)이 있어, 문제 복구용 재시작 전에 백업했습니다: {draft_backup_path}")
     else:
         uptime_sec = get_gemini_app_uptime_sec()
         max_uptime = get_app_max_uptime_sec()
         if uptime_sec is not None and uptime_sec >= max_uptime and not has_busy_pool_convs(pool):
             has_draft, draft_len, _ = inspect_composer_draft(include_text=False)
             if has_draft:
-                eprint(f"[gemini-app-run] 跳过主动预防重启：检测到 Gemini 输入框存在未发送草稿（{draft_len} 字），待发送或清空后再重启。")
+                eprint(f"[gemini-app-run] 예방 재시작을 건너뜁니다: Gemini 입력창에 보내지 않은 글({draft_len}자)이 있습니다. 보내거나 지운 뒤 재시작합니다.")
                 return False, {"skipped": "composer_draft", "draft_len": draft_len}
-            reason = f"主动预防：App 已连续运行 {fmt_duration(uptime_sec)}（超过 {fmt_duration(max_uptime)}）且无 busy 会话"
+            reason = f"예방 조치: 앱이 {fmt_duration(uptime_sec)} 동안 계속 켜져 있었고(기준 {fmt_duration(max_uptime)}) 진행 중인 대화가 없음"
             cs_med = details.get("conv_status_median_sec")
             cs_cnt = int(details.get("sample_count") or 0)
-            cs_note = f"conv-status 中位数 {cs_med:.1f}s" if cs_cnt > 0 else "无近期样本"
-            before_timing = f"运行时长 {fmt_duration(uptime_sec)}（{cs_note}）"
+            cs_note = f"conv-status 중앙값 {cs_med:.1f}초" if cs_cnt > 0 else "최근 기록 없음"
+            before_timing = f"켜져 있던 시간 {fmt_duration(uptime_sec)}({cs_note})"
         else:
             return False, {"skipped": "healthy"}
 
@@ -903,7 +905,7 @@ def maybe_auto_restart_gemini_app_locked(
         if isinstance(entry, dict) and entry.get("status") == "busy" and pid_alive(int(entry.get("busy_pid") or 0))
     ]
     probe_cid = busy_cids[0] if busy_cids else ""
-    eprint(f"[gemini-app-run] 触发 Gemini App 自动重启（入口={trigger}）：{reason}")
+    eprint(f"[gemini-app-run] Gemini 앱을 자동으로 재시작합니다(시작 지점={trigger}): {reason}")
     ok, after_timing, elapsed = restart_gemini_app_process(probe_conv_id=probe_cid)
 
     restart_ts = time.time()
@@ -1146,7 +1148,7 @@ def run_helper_json(args: list[str], timeout_sec: float | None = None) -> tuple[
             "ok": False,
             "code": 13,
             "timeout": True,
-            "error": f"gemini-ax-helper {subcmd} 超时（超过 {effective_timeout:.1f}s）",
+            "error": f"gemini-ax-helper {subcmd} 시간 초과({effective_timeout:.1f}초 넘음)",
         }
     elapsed = max(0.0, time.monotonic() - t0)
     raw = res.stdout.strip()
@@ -1164,7 +1166,7 @@ def run_helper_json(args: list[str], timeout_sec: float | None = None) -> tuple[
         data = {
             "ok": res.returncode == 0,
             "code": res.returncode,
-            "error": res.stderr.strip() or raw or f"gemini-ax-helper 异常退出（退出码 {res.returncode}）",
+            "error": res.stderr.strip() or raw or f"gemini-ax-helper 비정상 종료(종료 코드 {res.returncode})",
         }
     record_helper_metric(
         subcmd=subcmd,
@@ -1204,18 +1206,18 @@ def build_prompt(project_dir: Path, mount_dir: str, task_id: str) -> str:
     mount_canon = os.path.realpath(mount_dir) if mount_dir else proj_canon
     if mount_canon == proj_canon:
         return (
-            f"读 .gemini-task/{task_id}/brief.md 照做（工作目录 {proj_canon}），"
-            f"分批写同目录 result.md，每做完一项追加，全部做完最后一行写 DONE；"
-            f"回合要结束前先写当前进度（未全部完成不要写 DONE）。"
-            f"（独立新任务：忽略本对话此前所有历史消息，仅按本次 brief.md 执行）"
+            f".gemini-task/{task_id}/brief.md 파일을 읽고 적힌 대로 진행하세요(작업 폴더: {proj_canon}). "
+            f"결과는 같은 폴더의 result.md에 나눠 적되 항목을 하나 끝낼 때마다 이어 붙이고, 모두 끝나면 마지막 줄에 DONE만 적으세요. "
+            f"턴을 마치기 전에는 지금까지의 진행 상황을 먼저 적으세요(다 끝나지 않았으면 DONE을 적지 마세요). "
+            f"(새로 시작하는 별개의 작업입니다. 이 대화의 이전 메시지는 모두 무시하고 이번 brief.md만 따르세요.)"
         )
     rel_dir = os.path.relpath(proj_canon, mount_canon)
     rel_task = f"{rel_dir}/.gemini-task/{task_id}"
     return (
-        f"项目工作目录是 {rel_dir}（绝对路径 {proj_canon}），仅在该目录内读写。"
-        f"读 {rel_task}/brief.md 照做，分批写同目录 {rel_task}/result.md，"
-        f"每做完一项追加，全部做完最后一行写 DONE；回合要结束前先写当前进度（未全部完成不要写 DONE）。"
-        f"（独立新任务：忽略本对话此前所有历史消息，仅按本次 brief.md 执行）"
+        f"프로젝트 작업 폴더는 {rel_dir}입니다(절대 경로: {proj_canon}). 이 폴더 안에서만 읽고 쓰세요. "
+        f"{rel_task}/brief.md 파일을 읽고 적힌 대로 진행하고, 결과는 같은 폴더의 {rel_task}/result.md에 나눠 적으세요. "
+        f"항목을 하나 끝낼 때마다 이어 붙이고, 모두 끝나면 마지막 줄에 DONE만 적으세요. 턴을 마치기 전에는 지금까지의 진행 상황을 먼저 적으세요(다 끝나지 않았으면 DONE을 적지 마세요). "
+        f"(새로 시작하는 별개의 작업입니다. 이 대화의 이전 메시지는 모두 무시하고 이번 brief.md만 따르세요.)"
     )
 
 
@@ -1225,14 +1227,14 @@ def build_continue_prompt(project_dir: Path, mount_dir: str, task_id: str) -> st
     mount_canon = os.path.realpath(mount_dir) if mount_dir else proj_canon
     if mount_canon == proj_canon:
         return (
-            f"继续按 .gemini-task/{task_id}/brief.md 做完剩下的项，"
-            f"接着往 result.md 追加，全部做完最后一行写 DONE。"
+            f".gemini-task/{task_id}/brief.md의 남은 항목을 이어서 끝내세요. "
+            f"결과는 result.md에 계속 이어 붙이고, 모두 끝나면 마지막 줄에 DONE만 적으세요."
         )
     rel_dir = os.path.relpath(proj_canon, mount_canon)
     rel_task = f"{rel_dir}/.gemini-task/{task_id}"
     return (
-        f"继续按 {rel_task}/brief.md 做完剩下的项，"
-        f"接着往 {rel_task}/result.md 追加，全部做完最后一行写 DONE。"
+        f"{rel_task}/brief.md의 남은 항목을 이어서 끝내세요. "
+        f"결과는 {rel_task}/result.md에 계속 이어 붙이고, 모두 끝나면 마지막 줄에 DONE만 적으세요."
     )
 
 
@@ -1242,16 +1244,16 @@ def build_followup_prompt(project_dir: Path, mount_dir: str, task_id: str) -> st
     mount_canon = os.path.realpath(mount_dir) if mount_dir else proj_canon
     if mount_canon == proj_canon:
         return (
-            f"【追问】沿用本对话上下文，读 .gemini-task/{task_id}/brief.md 照做（工作目录 {proj_canon}），"
-            f"把本次追问的结果分批写进新的 .gemini-task/{task_id}/result.md，"
-            f"全部做完最后一行单独写 DONE；回合要结束前先写当前进度（未全部完成不要写 DONE）。"
+            f"[추가 요청] 이 대화의 맥락을 이어서 .gemini-task/{task_id}/brief.md 파일을 읽고 적힌 대로 진행하세요(작업 폴더: {proj_canon}). "
+            f"이번 추가 요청의 결과는 새 파일 .gemini-task/{task_id}/result.md에 나눠 적으세요. "
+            f"모두 끝나면 마지막 줄에 DONE만 따로 적으세요. 턴을 마치기 전에는 지금까지의 진행 상황을 먼저 적으세요(다 끝나지 않았으면 DONE을 적지 마세요)."
         )
     rel_dir = os.path.relpath(proj_canon, mount_canon)
     rel_task = f"{rel_dir}/.gemini-task/{task_id}"
     return (
-        f"【追问】沿用本对话上下文，项目工作目录是 {rel_dir}（绝对路径 {proj_canon}），仅在该目录内读写。"
-        f"读 {rel_task}/brief.md 照做，把本次追问的结果分批写进新的 {rel_task}/result.md，"
-        f"全部做完最后一行单独写 DONE；回合要结束前先写当前进度（未全部完成不要写 DONE）。"
+        f"[추가 요청] 이 대화의 맥락을 이어서 진행하세요. 프로젝트 작업 폴더는 {rel_dir}입니다(절대 경로: {proj_canon}). 이 폴더 안에서만 읽고 쓰세요. "
+        f"{rel_task}/brief.md 파일을 읽고 적힌 대로 진행하고, 이번 추가 요청의 결과는 새 파일 {rel_task}/result.md에 나눠 적으세요. "
+        f"모두 끝나면 마지막 줄에 DONE만 따로 적으세요. 턴을 마치기 전에는 지금까지의 진행 상황을 먼저 적으세요(다 끝나지 않았으면 DONE을 적지 마세요)."
     )
 
 
@@ -1265,27 +1267,27 @@ def build_steer_prompt(project_dir: Path, mount_dir: str, task_id: str, steer_ms
     else:
         rel_result = f"{os.path.relpath(proj_canon, mount_canon)}/.gemini-task/{task_id}/result.md"
     return (
-        f"停下手上的,改做:\n{steer_msg}\n\n"
-        f"请按新指令继续执行，把最终结果写进 {rel_result}（绝对路径 {result_abs}），全部做完最后一行单独写 DONE。"
+        f"하던 일을 멈추고 아래 내용으로 바꿔서 진행하세요:\n{steer_msg}\n\n"
+        f"새 지시에 따라 계속 진행하고, 최종 결과는 {rel_result}에 적으세요(절대 경로: {result_abs}). 모두 끝나면 마지막 줄에 DONE만 따로 적으세요."
     )
 
 
 def check_result_done(result_path: Path) -> tuple[bool, str]:
     """检查 result.md 是否存在且最后一条非空行为 DONE。"""
     if not result_path.exists() or not result_path.is_file():
-        return False, "result.md 尚未生成"
+        return False, "result.md가 아직 없습니다"
     try:
         text = result_path.read_text(encoding="utf-8", errors="replace")
     except OSError as exc:
-        return False, f"读取 result.md 失败：{exc}"
+        return False, f"result.md를 읽지 못했습니다: {exc}"
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     if not lines:
-        return False, "result.md 已创建但内容为空"
+        return False, "result.md가 만들어졌지만 비어 있습니다"
     last = lines[-1]
     cleaned = last.strip("`*_ \t\r")
     if cleaned == "DONE":
         return True, "DONE"
-    return False, f"result.md 已生成但尚未写完（当前末行：{last[:60]}）"
+    return False, f"result.md를 아직 쓰는 중입니다(지금 마지막 줄: {last[:60]})"
 
 
 def detect_brief_model_tier(brief_path: Path) -> str:
@@ -1305,7 +1307,7 @@ def detect_brief_model_tier(brief_path: Path) -> str:
             break
     lines = text.splitlines()
     for idx, ln in enumerate(lines):
-        if ln.strip() in ("---", "## 任务书", "## 任务"):
+        if ln.strip() in ("---", "## 작업 지시서", "## 작업", "## 任务书", "## 任务"):
             for nxt in lines[idx + 1:]:
                 if nxt.strip():
                     candidates.append(nxt.strip())
@@ -1328,7 +1330,7 @@ def probe_model_tier() -> dict:
     return {
         "model_readable": False,
         "model_tier": "",
-        "message": str(data.get("error") or f"read-model 不可读（退出码 {code}）"),
+        "message": str(data.get("error") or f"read-model을 읽을 수 없습니다(종료 코드 {code})"),
     }
 
 
@@ -1342,7 +1344,7 @@ def _should_enable_quality_gate(args, brief_path: Path) -> bool:
         text = brief_path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return False
-    return "状态: ok|partial|blocked" in text
+    return "상태: ok|partial|blocked" in text or "状态: ok|partial|blocked" in text
 
 
 def check_result_quality(result_path: Path, brief_path: Path, project_dir: Path) -> tuple[bool, list[str]]:
@@ -1351,26 +1353,26 @@ def check_result_quality(result_path: Path, brief_path: Path, project_dir: Path)
     try:
         text = result_path.read_text(encoding="utf-8", errors="replace")
     except OSError as exc:
-        return False, [f"无法读取 result.md：{exc}"]
+        return False, [f"result.md를 읽지 못했습니다: {exc}"]
     non_empty = [ln.strip() for ln in text.splitlines() if ln.strip()]
     if not non_empty:
-        return False, ["result.md 内容为空"]
+        return False, ["result.md가 비어 있습니다"]
     first_line = non_empty[0]
-    if not re.match(r"^(?:[#>*\-\s]*)状态\s*[:：]\s*(ok|partial|blocked|完成|部分完成|停下|关卡|没做成)\b", first_line, re.IGNORECASE):
-        issues.append(f"首行缺少规范状态（需为「状态: ok|partial|blocked」，当前首行：{first_line[:50]}）")
+    if not re.match(r"^(?:[#>*\-\s]*)(?:상태|状态)\s*[:：]\s*(ok|partial|blocked|완료|일부 완료|중단|막힘|못 함|完成|部分完成|停下|关卡|没做成)\b", first_line, re.IGNORECASE):
+        issues.append(f"첫 줄에 정해진 상태 표시가 없습니다(「상태: ok|partial|blocked」 형식이어야 함, 지금 첫 줄: {first_line[:50]})")
     missing_sections = []
     for sec in QUALITY_REQUIRED_SECTIONS:
-        if not re.search(rf"(?m)^\s*(?:#{{1,4}}\s*|\*\*|[-*]\s*)?{re.escape(sec)}(?:\*\*|\s*[:：]|\s*$)", text):
+        if not re.search(rf"(?m)^\s*(?:#{{1,4}}\s*|\*\*|[-*]\s*)?(?:{re.escape(sec)}|{QUALITY_SECTION_LEGACY[sec]})(?:\*\*|\s*[:：]|\s*$)", text):
             missing_sections.append(sec)
     if missing_sections:
-        issues.append(f"缺少五段式章节：{'、'.join(missing_sections)}")
+        issues.append(f"필수 다섯 항목 중 빠진 것: {', '.join(missing_sections)}")
 
     try:
         brief_text = brief_path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         brief_text = ""
     if brief_text:
-        m = re.search(r"(?ms)^##\s*(?:怎么算过|验收标准|验收)\s*$(.*?)(?:^##\s+|\Z)", brief_text)
+        m = re.search(r"(?ms)^##\s*(?:완료 기준|검수 기준|怎么算过|验收标准|验收)\s*$(.*?)(?:^##\s+|\Z)", brief_text)
         if m:
             criteria = m.group(1)
             file_candidates = re.findall(r"`([A-Za-z0-9_./-]+\.(?:txt|diff|json|csv|md|py|sh|swift|yaml|yml|toml))`", criteria)
@@ -1383,12 +1385,12 @@ def check_result_quality(result_path: Path, brief_path: Path, project_dir: Path)
                     continue
                 checked_files.add(rel)
                 if not (project_dir / rel).exists():
-                    issues.append(f"验收要求的文件不存在：{rel}")
-            if re.search(r"(测试|单测|pytest|test|通过)", criteria, re.IGNORECASE):
-                ver_m = re.search(r"(?ms)^\s*(?:#{1,4}}\s*|\*\*|[-*]\s*)?验证(?:\*\*|\s*[:：]|\s*$)(.*?)(?:^\s*(?:#{1,4}\s*|\*\*|[-*]\s*)?(?:没做完|要我接手)(?:\*\*|\s*[:：]|\s*$)|\Z)", text)
+                    issues.append(f"완료 기준에 적힌 파일이 없습니다: {rel}")
+            if re.search(r"(테스트|통과|测试|单测|pytest|test|通过)", criteria, re.IGNORECASE):
+                ver_m = re.search(r"(?ms)^\s*(?:#{1,4}}\s*|\*\*|[-*]\s*)?(?:검증|验证)(?:\*\*|\s*[:：]|\s*$)(.*?)(?:^\s*(?:#{1,4}\s*|\*\*|[-*]\s*)?(?:못 끝낸 일|이어받을 일|没做完|要我接手)(?:\*\*|\s*[:：]|\s*$)|\Z)", text)
                 ver_body = ver_m.group(1) if ver_m else text
                 if not re.search(r"\d+", ver_body):
-                    issues.append("「验证」段缺少具体数字/命令验证证据")
+                    issues.append("「검증」 항목에 실제 숫자나 명령 실행 결과가 없습니다")
     return len(issues) == 0, issues
 
 
@@ -1415,10 +1417,10 @@ def build_quality_followup_prompt(project_dir: Path, mount_dir: str, task_id: st
     rel_result = f".gemini-task/{task_id}/result.md" if mount_canon == proj_canon else f"{os.path.relpath(proj_canon, mount_canon)}/.gemini-task/{task_id}/result.md"
     bullet_issues = "；".join(issues)
     return (
-        f"【交回自检未过·第 {round_idx}/{MAX_QUALITY_FOLLOWUPS} 轮追问】"
-        f"请对照 brief.md 修复以下缺失项：{bullet_issues}。"
-        f"请更新 {rel_result}（首行必须为「状态: ok|partial|blocked」，含「结果 / 改动 / 验证 / 没做完 / 要我接手」五段），"
-        f"补全后最后一行单独写 DONE。"
+        f"[제출 전 검사에서 빠진 것 발견 · {round_idx}/{MAX_QUALITY_FOLLOWUPS}번째 보완 요청] "
+        f"brief.md와 대조해 다음 빠진 내용을 고치세요: {bullet_issues}. "
+        f"{rel_result}를 고쳐 쓰세요(첫 줄은 반드시 「상태: ok|partial|blocked」, 본문에는 「결과 / 변경 / 검증 / 못 끝낸 일 / 이어받을 일」 다섯 항목). "
+        f"모두 채운 뒤 마지막 줄에 DONE만 따로 적으세요."
     )
 
 
@@ -1435,12 +1437,12 @@ def downgrade_result_to_partial(result_path: Path, issues: list[str]) -> None:
     if has_done:
         lines.pop()
     first_idx = next((i for i, ln in enumerate(lines) if ln.strip()), None)
-    if first_idx is not None and re.match(r"^(?:[#>*\-\s]*)状态\s*[:：]", lines[first_idx].strip()):
-        lines[first_idx] = "状态: partial"
+    if first_idx is not None and re.match(r"^(?:[#>*\-\s]*)(?:상태|状态)\s*[:：]", lines[first_idx].strip()):
+        lines[first_idx] = "상태: partial"
     else:
-        lines.insert(0, "状态: partial")
+        lines.insert(0, "상태: partial")
     lines.append("")
-    lines.append(f"[自动自检降级] 追问 {MAX_QUALITY_FOLLOWUPS} 轮后仍未满足：{'；'.join(issues)}")
+    lines.append(f"[자동 검사로 partial 처리] {MAX_QUALITY_FOLLOWUPS}번 보완을 요청했지만 아직 빠진 것: {'; '.join(issues)}")
     lines.append("DONE")
     try:
         result_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -1478,8 +1480,8 @@ def get_reserve_sec() -> float:
 
 def format_conv_title(line: str, brief_short: str, app_tag: str) -> str:
     """构造侧栏标题「<线名>·<件名短>·#<4位编号>」，总长严格不超过 MAX_CONV_TITLE_CHARS(28)。"""
-    clean_line = " ".join(str(line or "").split()).strip() or "默认"
-    clean_brief = " ".join(str(brief_short or "").split()).strip() or "任务"
+    clean_line = " ".join(str(line or "").split()).strip() or "기본"
+    clean_brief = " ".join(str(brief_short or "").split()).strip() or "작업"
     clean_tag = "".join(ch for ch in str(app_tag or "") if ch.isalnum())[-APP_TAG_LEN:] or "0000"
     suffix = f"·#{clean_tag}"
     # 依据: 保留后缀(6字)和中间分隔符(1字)后，剩余字数按线名与件名分配，确保总长 <= 28
@@ -1507,7 +1509,7 @@ def rename_conversation_best_effort(conv_id: str, conv_title: str) -> tuple[bool
     if r_code == 0 and r_resp.get("ok"):
         return True, ""
     err = str(r_resp.get("error") or r_resp.get("message") or f"exit {r_code}")
-    eprint(f"[gemini-app-run] 警告：重命名会话 {cid} 为「{title}」失败（code={r_code}：{err}），不影响任务继续。")
+    eprint(f"[gemini-app-run] 경고: 대화 {cid}의 이름을 「{title}」로 바꾸지 못했습니다(code={r_code}: {err}). 작업은 계속됩니다.")
     return False, err
 
 
@@ -1669,16 +1671,16 @@ def filter_preferred_convs_live(
         chk_code, chk_data = run_helper_json(["conv-status", "--conv-id", cid], timeout_sec=chk_timeout)
         if chk_data.get("timeout"):
             excluded_set.add(cid)
-            eprint(f"[gemini-app-run] 跳过候选复用会话 {cid}：实时 conv-status 查询超时。")
+            eprint(f"[gemini-app-run] 재사용 후보 대화 {cid} 건너뜀: 실시간 conv-status 조회 시간 초과.")
             continue
         if chk_code == 0 and chk_data.get("ok"):
             if (
                 chk_data.get("gemini_running")
                 and not chk_data.get("conv_found")
-                and "未能读取" not in str(chk_data.get("message") or "")
+                and "읽지 못했습니다" not in str(chk_data.get("message") or "")
             ):
                 excluded_set.add(cid)
-                eprint(f"[gemini-app-run] 跳过候选复用会话 {cid}：侧边栏未找到该会话。")
+                eprint(f"[gemini-app-run] 재사용 후보 대화 {cid} 건너뜀: 사이드바에 이 대화가 없습니다.")
                 continue
             if chk_data.get("conv_found"):
                 if chk_data.get("needs_attention"):
@@ -1688,11 +1690,11 @@ def filter_preferred_convs_live(
                         entry["last_done"] = False
                         entry["last_outcome"] = "needs_attention"
                         pool_dirty = True
-                    eprint(f"[gemini-app-run] 跳过候选复用会话 {cid}：实时状态为「需要注意」(等人确认)。")
+                    eprint(f"[gemini-app-run] 재사용 후보 대화 {cid} 건너뜀: 지금 「주의 필요」(사람의 확인 대기) 상태입니다.")
                     continue
                 if chk_data.get("in_progress"):
                     excluded_set.add(cid)
-                    eprint(f"[gemini-app-run] 跳过候选复用会话 {cid}：实时状态仍为「进行中」。")
+                    eprint(f"[gemini-app-run] 재사용 후보 대화 {cid} 건너뜀: 아직 「진행 중」 상태입니다.")
                     continue
         filtered.append(cid)
     return filtered, sorted(excluded_set), pool_dirty
@@ -1809,24 +1811,24 @@ def fmt_duration(sec: float) -> str:
 def cmd_check(_args) -> int:
     code, data = run_helper_json(["check"])
     if data.get("ok"):
-        print(data.get("message", "状态正常"))
-        print("  辅助功能权限: 已授权")
-        print(f"  Gemini.app: {'运行中' if data.get('gemini_running') else '已安装（未运行，派活时将后台启动）'}")
+        print(data.get("message", "상태 정상"))
+        print("  손쉬운 사용 권한: 허용됨")
+        print(f"  Gemini.app: {'실행 중' if data.get('gemini_running') else '설치됨(꺼져 있음, 작업을 맡기면 뒤에서 켭니다)'}")
         active_user = data.get("active_user_alias")
         if active_user:
-            print(f"  当前账号: {active_user}")
+            print(f"  현재 계정: {active_user}")
         connected = data.get("connected_folders") or []
-        print(f"  已连接目录数: {len(connected)}")
+        print(f"  연결된 폴더 수: {len(connected)}")
         if data.get("screen_locked"):
-            print("  屏幕状态: 已锁屏（锁屏状态下 WindowServer 不暴露主窗口，派发将返回退出码 11）")
+            print("  화면 상태: 잠김(잠금 화면에서는 WindowServer가 주 창을 보여 주지 않아 작업 전달이 종료 코드 11로 끝납니다)")
         elif data.get("display_asleep"):
-            print("  屏幕状态: 显示器息屏（派发前将尝试自动唤醒）")
+            print("  화면 상태: 디스플레이 꺼짐(작업 전달 전에 자동으로 깨워 봅니다)")
         rec = data.get("recommended_roots") or {}
         if rec:
-            parts = [f"{k}({'已连' if v else '未连'})" for k, v in sorted(rec.items())]
-            print(f"  推荐父目录: {', '.join(parts)}")
+            parts = [f"{k}({'연결됨' if v else '연결 안 됨'})" for k, v in sorted(rec.items())]
+            print(f"  추천 상위 폴더: {', '.join(parts)}")
         return 0
-    eprint(f"检查未通过（退出码 {code}）：{data.get('error', '未知错误')}")
+    eprint(f"점검 실패(종료 코드 {code}): {data.get('error', '알 수 없는 오류')}")
     return code if code != 0 else 1
 
 
@@ -1956,14 +1958,14 @@ def stop_active_conversation(conv_id: str) -> bool:
         return False
     with fair_lock("stop-conv", LOCK_PRIORITY_HIGH, wait_sec=get_stop_lock_wait_sec()) as locked:
         if not locked:
-            eprint(f"[gemini-app-run] 暂不能核实会话 {conv_id} 已停：派发锁忙")
+            eprint(f"[gemini-app-run] 대화 {conv_id}가 멈췄는지 지금은 확인할 수 없습니다: 작업 전달 잠금 사용 중")
             return False
         code, data = run_helper_json(["click-stop", "--conv-id", conv_id], timeout_sec=STOP_HELPER_TIMEOUT_SEC)
         if code == 2 or (code != 0 and not data.get("stopped") and "click-stop" in str(data.get("error") or "").lower()):
             code, data = run_helper_json(["stop-conv", "--conv-id", conv_id], timeout_sec=STOP_HELPER_TIMEOUT_SEC)
     stopped = code == 0 and bool(data.get("stopped"))
     if not stopped:
-        eprint(f"[gemini-app-run] 未核实会话 {conv_id} 已停：{data.get('error') or code}")
+        eprint(f"[gemini-app-run] 대화 {conv_id}가 멈췄는지 확인하지 못했습니다: {data.get('error') or code}")
     return stopped
 
 
@@ -1993,21 +1995,21 @@ def check_conv_health_locked(conv_id: str, pool: dict) -> tuple[bool, int, str, 
     if isinstance(entry, dict) and entry.get("status") == "busy":
         busy_pid = int(entry.get("busy_pid") or 0)
         if busy_pid and pid_alive(busy_pid):
-            return (False, EXIT_CODE_CONV_UNHEALTHY, f"原会话 {conv_id} 仍在运行中（PID {busy_pid}），无法追问，请改用新派", {"conv_id": conv_id, "in_progress": True})
+            return (False, EXIT_CODE_CONV_UNHEALTHY, f"원래 대화 {conv_id}가 아직 실행 중이라(PID {busy_pid}) 추가 요청을 보낼 수 없습니다. 새 작업으로 맡기세요", {"conv_id": conv_id, "in_progress": True})
     code, data = run_helper_json(["conv-status", "--conv-id", conv_id])
     if code != 0 or not data.get("ok") or not data.get("conv_found"):
-        return (False, EXIT_CODE_CONV_UNHEALTHY, f"原会话 {conv_id} 未找到或不可用，无法追问，请改用新派", data)
+        return (False, EXIT_CODE_CONV_UNHEALTHY, f"원래 대화 {conv_id}를 찾지 못했거나 쓸 수 없어 추가 요청을 보낼 수 없습니다. 새 작업으로 맡기세요", data)
     if data.get("needs_attention"):
-        return (False, EXIT_CODE_NEEDS_ATTENTION, f"原会话 {conv_id} 处于「需要注意」(等人确认)，无法追问，请改用新派", data)
+        return (False, EXIT_CODE_NEEDS_ATTENTION, f"원래 대화 {conv_id}가 「주의 필요」(사람의 확인 대기) 상태라 추가 요청을 보낼 수 없습니다. 새 작업으로 맡기세요", data)
     if data.get("in_progress"):
-        return (False, EXIT_CODE_CONV_UNHEALTHY, f"原会话 {conv_id} 仍在运行中，无法追问，请改用新派", data)
+        return (False, EXIT_CODE_CONV_UNHEALTHY, f"원래 대화 {conv_id}가 아직 실행 중이라 추가 요청을 보낼 수 없습니다. 새 작업으로 맡기세요", data)
     return (True, 0, "ok", data)
 
 
 def cmd_conv_health(args) -> int:
     """校验指定 conv_id 是否健康且空闲（供 followup 派发前快速检查）。"""
     if not args.conv_id:
-        eprint("错误：conv-health 需要 --conv-id <会话ID>")
+        eprint("오류: conv-health에는 --conv-id <대화 ID>가 필요합니다")
         return 2
     ensure_state_dirs()
     with fair_lock("conv-health", LOCK_PRIORITY_LOW):
@@ -2018,7 +2020,7 @@ def cmd_conv_health(args) -> int:
     if getattr(args, "json", False):
         print(json.dumps({"ok": healthy, "code": code, "conv_id": args.conv_id, "message": msg, "status": data}, ensure_ascii=False))
     elif not healthy:
-        eprint(f"错误：{msg}")
+        eprint(f"오류: {msg}")
     return 0 if healthy else code
 
 
@@ -2028,11 +2030,11 @@ def steer_conv_locked(conv_id: str, mount_dir: str, prompt: str) -> tuple[bool, 
     with fair_lock("steer-conv", LOCK_PRIORITY_LOW):
         st_code, st_data = run_helper_json(["conv-status", "--conv-id", conv_id])
         if st_code != 0 or not st_data.get("ok") or not st_data.get("conv_found"):
-            return (False, st_data.get("error") or f"侧边栏未找到会话 {conv_id}", st_data)
+            return (False, st_data.get("error") or f"사이드바에서 대화 {conv_id}를 찾지 못했습니다", st_data)
         if st_data.get("in_progress"):
             stop_code, stop_data = run_helper_json(["stop-conv", "--conv-id", conv_id])
             if stop_code != 0 or not stop_data.get("ok") or not stop_data.get("stopped"):
-                return (False, stop_data.get("error") or f"停止会话 {conv_id} 失败", stop_data)
+                return (False, stop_data.get("error") or f"대화 {conv_id}를 멈추지 못했습니다", stop_data)
         c_code, c_data = run_helper_json([
             "continue-conv",
             "--conv-id", conv_id,
@@ -2041,7 +2043,7 @@ def steer_conv_locked(conv_id: str, mount_dir: str, prompt: str) -> tuple[bool, 
         ])
         if c_code == 0 and c_data.get("ok") and c_data.get("continued"):
             return (True, "ok", c_data)
-        return (False, c_data.get("error") or c_data.get("message") or "发送中途插话指令失败", c_data)
+        return (False, c_data.get("error") or c_data.get("message") or "중간 지시를 보내지 못했습니다", c_data)
 
 
 def continue_conv_locked(conv_id: str, mount_dir: str, prompt: str) -> tuple[int, dict]:
@@ -2084,7 +2086,7 @@ def cmd_dump(_args) -> int:
 
 def cmd_resolve_mount(args) -> int:
     if not args.dir:
-        eprint("错误：resolve-mount 必须指定 --dir <项目文件夹>")
+        eprint("오류: resolve-mount에는 --dir <프로젝트 폴더>가 필요합니다")
         return 2
     target = Path(args.dir).expanduser().resolve()
     code, data = run_helper_json(["resolve-mount", "--dir", str(target)])
@@ -2092,37 +2094,37 @@ def cmd_resolve_mount(args) -> int:
         print(json.dumps(data, ensure_ascii=False))
         return code
     if not data.get("ok"):
-        eprint(f"解析失败（退出码 {code}）：{data.get('error', '未知错误')}")
+        eprint(f"확인 실패(종료 코드 {code}): {data.get('error', '알 수 없는 오류')}")
         return code if code != 0 else 1
     mode = data.get("folder_mode", "unconnected")
     mount_dir = data.get("mount_dir", "")
     active_user = data.get("active_user_alias")
     if active_user:
-        print(f"当前账号: {active_user}")
-    print(f"目标目录: {data.get('target_dir', target)}")
-    print(f"匹配方式: {mode}")
-    print(f"挂载目录: {mount_dir or '（无，需先预连父目录）'}")
+        print(f"현재 계정: {active_user}")
+    print(f"대상 폴더: {data.get('target_dir', target)}")
+    print(f"일치 방식: {mode}")
+    print(f"연결 폴더: {mount_dir or '(없음, 상위 폴더를 먼저 연결해야 함)'}")
     return 0
 
 
 def cmd_connect_folder(args) -> int:
     if not args.dir:
-        eprint("错误：connect-folder 必须指定 --dir <父目录>")
+        eprint("오류: connect-folder에는 --dir <상위 폴더>가 필요합니다")
         return 2
     target = Path(args.dir).expanduser().resolve()
     if not target.exists() or not target.is_dir():
-        eprint(f"错误：目录不存在或不是文件夹：{target}")
+        eprint(f"오류: 폴더가 없거나 폴더가 아닙니다: {target}")
         return 2
     ensure_state_dirs()
     with fair_lock("connect-folder", LOCK_PRIORITY_LOW):
         code, data = run_helper_json(["connect-folder", "--dir", str(target)])
     if code == 0 and data.get("ok"):
         print(
-            f"[gemini-app-run] {data.get('message', '连接完成')} "
-            f"(mode={data.get('folder_mode', '')}, 前台={data.get('foreground_sec', 0.0):.2f}s)"
+            f"[gemini-app-run] {data.get('message', '연결 완료')} "
+            f"(mode={data.get('folder_mode', '')}, 앞 화면 사용={data.get('foreground_sec', 0.0):.2f}초)"
         )
         return 0
-    eprint(f"连接失败（退出码 {code}）：{data.get('error', '未知错误')}")
+    eprint(f"연결 실패(종료 코드 {code}): {data.get('error', '알 수 없는 오류')}")
     return code if code != 0 else 13
 
 
@@ -2133,17 +2135,17 @@ def cmd_setup_roots(args) -> int:
     for raw in roots:
         target = Path(raw).expanduser().resolve()
         if not target.exists() or not target.is_dir():
-            eprint(f"[gemini-app-run] 跳过不存在的目录：{target}")
+            eprint(f"[gemini-app-run] 없는 폴더라 건너뜁니다: {target}")
             continue
         with fair_lock("setup-roots", LOCK_PRIORITY_LOW):
             code, data = run_helper_json(["connect-folder", "--dir", str(target)])
         if code == 0 and data.get("ok"):
             print(
-                f"[gemini-app-run] 父目录就绪：{target} "
-                f"(mode={data.get('folder_mode', '')}, 前台={data.get('foreground_sec', 0.0):.2f}s)"
+                f"[gemini-app-run] 상위 폴더 준비됨: {target} "
+                f"(mode={data.get('folder_mode', '')}, 앞 화면 사용={data.get('foreground_sec', 0.0):.2f}초)"
             )
         else:
-            eprint(f"[gemini-app-run] 连接父目录失败 {target}（退出码 {code}）：{data.get('error', '未知错误')}")
+            eprint(f"[gemini-app-run] 상위 폴더 연결 실패 {target}(종료 코드 {code}): {data.get('error', '알 수 없는 오류')}")
             failed += 1
     return 0 if failed == 0 else 13
 
@@ -2156,13 +2158,13 @@ def cmd_pool_status(_args) -> int:
             save_pool(pool)
     convs = pool.get("conversations", {})
     if not convs:
-        print("当前会话复用池为空（首次派活会自动发现已挂载父目录的空闲历史会话，或运行 prepare-pool --dir <父目录> 预建）。")
+        print("재사용할 대화 칸이 없습니다(연결된 상위 폴더에 쉬는 대화가 있으면 첫 작업 때 자동으로 찾고, 없으면 prepare-pool --dir <상위 폴더>로 미리 만들어야 합니다).")
         return 0
-    print(f"会话复用池（共 {len(convs)} 个槽位）：")
+    print(f"재사용 대화 칸(모두 {len(convs)}개):")
     for cid, entry in sorted(convs.items()):
         print(
-            f"  - {cid} | 挂载={entry.get('mount_dir')} | 状态={entry.get('status')} "
-            f"| PID={entry.get('busy_pid', 0)} | 轮数={entry.get('turns', 0)}"
+            f"  - {cid} | 연결={entry.get('mount_dir')} | 상태={entry.get('status')} "
+            f"| PID={entry.get('busy_pid', 0)} | 사용 횟수={entry.get('turns', 0)}"
         )
     return 0
 
@@ -2172,7 +2174,7 @@ def cmd_pool_free(args) -> int:
     全程只读 plist + conv_pool.json，不碰 Gemini UI、不抢前台、毫秒级返回：有空闲退 0，否则退 1。
     """
     if not args.dir:
-        eprint("错误：pool-free 必须指定 --dir <项目文件夹>")
+        eprint("오류: pool-free에는 --dir <프로젝트 폴더>가 필요합니다")
         return 2
     target = Path(args.dir).expanduser().resolve()
     res_code, res_mount = run_helper_json(["resolve-mount", "--dir", str(target)])
@@ -2194,7 +2196,7 @@ def cmd_pool_free(args) -> int:
         if args.json:
             print(json.dumps(payload, ensure_ascii=False))
         else:
-            print(f"idle=0 total=0 mount=(未连接) target={target}")
+            print(f"idle=0 total=0 mount=(연결 안 됨) target={target}")
         return 1
 
     pool = load_pool()
@@ -2248,11 +2250,11 @@ def wait_prepared_slot_idle(cid: str, max_wait_sec: float = 15.0) -> bool:
 
 def cmd_prepare_pool(args) -> int:
     if not args.dir:
-        eprint("错误：prepare-pool 必须指定 --dir <父目录>")
+        eprint("오류: prepare-pool에는 --dir <상위 폴더>가 필요합니다")
         return 2
     target = Path(args.dir).expanduser().resolve()
     if not target.exists() or not target.is_dir():
-        eprint(f"错误：目录不存在或不是文件夹：{target}")
+        eprint(f"오류: 폴더가 없거나 폴더가 아닙니다: {target}")
         return 2
     count = max(1, int(args.count or 1))
     ensure_state_dirs()
@@ -2279,10 +2281,10 @@ def cmd_prepare_pool(args) -> int:
                     }
                     save_pool(pool)
                 created += 1
-                suffix = "" if slot_idle_ready is not False else "（提示：初始化回复稍慢，建议稍等几秒再派活）"
-                print(f"[gemini-app-run] 槽位 {idx + 1}/{count} 就绪：conv={cid or '(待发现)'} mount={mount_dir}{suffix}")
+                suffix = "" if slot_idle_ready is not False else "(참고: 준비 답변이 조금 늦습니다. 몇 초 뒤에 작업을 맡기세요)"
+                print(f"[gemini-app-run] 대화 칸 {idx + 1}/{count} 준비됨: conv={cid or '(확인 대기)'} mount={mount_dir}{suffix}")
             else:
-                eprint(f"预建槽位 {idx + 1}/{count} 失败（退出码 {code}）：{data.get('error', '未知错误')}")
+                eprint(f"대화 칸 {idx + 1}/{count} 만들기 실패(종료 코드 {code}): {data.get('error', '알 수 없는 오류')}")
                 return code if code != 0 else 13
     return 0 if created == count else 13
 
@@ -2303,7 +2305,7 @@ def cmd_status(args) -> int:
         if status in ("queued", "dispatching", "running"):
             if not pid_alive(int(st.get("pid", 0))):
                 st["status"] = "exited"
-                st["error"] = st.get("error") or "轮询进程已异常退出"
+                st["error"] = st.get("error") or "확인용 프로세스가 비정상 종료됨"
                 try:
                     save_state(f, st)
                 except OSError:
@@ -2319,33 +2321,33 @@ def cmd_status(args) -> int:
     for position, st in enumerate(queued, start=1):
         since = float(st.get("queued_at", st.get("started_ts", now)))
         start_label = time.strftime("%H:%M:%S", time.localtime(since))
-        print(f"排队第 {position} · 从 {start_label} 起 · [{st.get('task_id')}] {st.get('dir')}")
+        print(f"대기 {position}번째 · {start_label}부터 · [{st.get('task_id')}] {st.get('dir')}")
     running = [st for st in running if st not in queued]
     if running:
-        print(f"正在运行的任务（{len(running)} 个）：")
+        print(f"실행 중인 작업({len(running)}개):")
         for st in running:
             elapsed = fmt_duration(now - float(st.get("dispatched_at", st.get("started_ts", now))))
             res_path = Path(st.get("result_path", ""))
             done_flag, detail = check_result_done(res_path) if st.get("result_path") else (False, "")
             print(
-                f"  - [{st.get('task_id')}] PID={st.get('pid')} 状态={st.get('status')} "
-                f"已跑={elapsed} 超时={st.get('timeout_min')}分钟"
+                f"  - [{st.get('task_id')}] PID={st.get('pid')} 상태={st.get('status')} "
+                f"경과={elapsed} 제한 시간={st.get('timeout_min')}분"
             )
-            print(f"    目录: {st.get('dir')} (挂载={st.get('mount_dir') or st.get('dir')})")
-            print(f"    结果: {st.get('result_path')} ({'已完成' if done_flag else detail})")
+            print(f"    폴더: {st.get('dir')} (연결={st.get('mount_dir') or st.get('dir')})")
+            print(f"    결과: {st.get('result_path')} ({'완료' if done_flag else detail})")
     else:
-        print("当前没有正在运行的任务。")
+        print("지금 실행 중인 작업이 없습니다.")
 
     show_recent = recent if args.all else recent[:5]
     if show_recent:
-        print(f"\n最近任务记录（显示 {len(show_recent)} / {len(recent)} 条）：")
+        print(f"\n최근 작업 기록({len(recent)}건 중 {len(show_recent)}건 표시):")
         for st in show_recent:
             elapsed = st.get("elapsed_sec")
             dur = fmt_duration(elapsed) if elapsed is not None else "-"
-            extra = f" 原因={st['error']}" if st.get("error") else ""
+            extra = f" 이유={st['error']}" if st.get("error") else ""
             print(
-                f"  - [{st.get('task_id')}] 状态={st.get('status')} 耗时={dur} "
-                f"目录={st.get('dir')}{extra}"
+                f"  - [{st.get('task_id')}] 상태={st.get('status')} 걸린 시간={dur} "
+                f"폴더={st.get('dir')}{extra}"
             )
     return 0
 
@@ -2355,16 +2357,16 @@ def cmd_run(args) -> int:
 
     project_dir = Path(args.dir).expanduser().resolve()
     if not project_dir.exists() or not project_dir.is_dir():
-        eprint(f"错误：项目文件夹不存在或不是目录：{project_dir}")
+        eprint(f"오류: 프로젝트 폴더가 없거나 폴더가 아닙니다: {project_dir}")
         return 2
 
     brief_src = Path(args.brief).expanduser().resolve()
     if not brief_src.exists() or not brief_src.is_file():
-        eprint(f"错误：任务书文件不存在：{brief_src}")
+        eprint(f"오류: 작업 지시서 파일이 없습니다: {brief_src}")
         return 2
 
     if args.timeout <= 0:
-        eprint("错误：--timeout 必须大于 0（单位：分钟）")
+        eprint("오류: --timeout은 0보다 커야 합니다(단위: 분)")
         return 2
 
     allow_open_panel = bool(
@@ -2391,7 +2393,7 @@ def cmd_run(args) -> int:
         result_path = task_dir / "result.md"
         shutil.copy2(brief_src, brief_dst)
     except OSError as exc:
-        eprint(f"错误：创建任务目录或拷贝任务书失败：{exc}")
+        eprint(f"오류: 작업 폴더를 만들거나 작업 지시서를 복사하지 못했습니다: {exc}")
         return 2
 
     target_conv_id = (getattr(args, "conv_id", None) or "").strip()
@@ -2400,7 +2402,7 @@ def cmd_run(args) -> int:
     requested_model_tier = effective_model or detect_brief_model_tier(brief_dst)
     model_probe = probe_model_tier() if (requested_model_tier == "strongest" or os.environ.get("GEMINI_APP_PROBE_MODEL") == "1") else {"model_readable": False, "model_tier": "", "message": "default_tier_no_probe"}
     if requested_model_tier == "strongest" and not model_probe.get("model_readable"):
-        eprint(f"[gemini-app-run] 提示：任务书标记 [重]/[方案]（期望最强思考档），但 Gemini.app 模型档位 AX 不可读：{model_probe.get('message')}")
+        eprint(f"[gemini-app-run] 참고: 작업 지시서에 깊은 생각 표시([깊게]/[설계])가 있지만 Gemini.app의 모델 단계를 읽을 수 없습니다: {model_probe.get('message')}")
     quality_gate_enabled = _should_enable_quality_gate(args, brief_dst)
 
     started_ts = queued_ts
@@ -2448,11 +2450,11 @@ def cmd_run(args) -> int:
     if mount_mode == "unconnected" and not allow_open_panel:
         connected = res_mount.get("connected_folders") or []
         err_msg = (
-            f"目标目录 {project_dir} 不在任何已连接父目录内（当前已连接 {len(connected)} 个）。"
-            f"为避免弹出系统选择框抢占前台，默认禁止走 open-panel；"
-            f"请先一次性运行 `{SCRIPT_DIR / 'gemini-app-run'} setup-roots` 或 "
-            f"`{SCRIPT_DIR / 'gemini-app-run'} connect-folder --dir <父目录>` 预连父目录"
-            f"（推荐 {' 与 '.join(DEFAULT_PARENT_ROOTS)}），或显式加 --allow-open-panel。"
+            f"대상 폴더 {project_dir}가 연결된 상위 폴더 안에 없습니다(지금 {len(connected)}개 연결됨). "
+            f"시스템 선택창이 앞으로 튀어나오지 않도록 open-panel은 기본으로 막혀 있습니다. "
+            f"먼저 `{SCRIPT_DIR / 'gemini-app-run'} setup-roots` 또는 "
+            f"`{SCRIPT_DIR / 'gemini-app-run'} connect-folder --dir <상위 폴더>`를 한 번 실행해 연결 상태를 확인하고, 연결이 없으면 Gemini 앱 설정에서 상위 폴더를 추가하세요"
+            f"(추천: {', '.join(DEFAULT_PARENT_ROOTS)}). 또는 --allow-open-panel을 직접 붙이세요."
         )
         state["status"] = "failed"
         state["app_state"] = "failed"
@@ -2461,7 +2463,7 @@ def cmd_run(args) -> int:
         state["exit_code"] = 13
         state["elapsed_sec"] = round(time.time() - started_ts, 2)
         save_state(state_file, state)
-        eprint(f"派发失败（退出码 13）：{err_msg}")
+        eprint(f"작업 전달 실패(종료 코드 13): {err_msg}")
         return 13
 
     leased_conv_id: str | None = None
@@ -2475,18 +2477,18 @@ def cmd_run(args) -> int:
             state["app_state"] = "failed"
             state["app_checked_at"] = datetime.datetime.now().isoformat(timespec="seconds")
             state["exit_code"] = 13
-            state["error"] = f"派发未开工前收到信号 {signum} 中断，退出 13 供上层重试或回落"
+            state["error"] = f"작업 시작 전에 신호 {signum}로 중단됨. 상위에서 다시 시도하거나 대체할 수 있도록 13으로 종료"
             state["elapsed_sec"] = round(time.time() - started_ts, 2)
             try:
                 save_state(state_file, state)
             except OSError:
                 pass
-            eprint(f"\n派发未开工前收到信号 {signum}，退出 13 供上层重试或回落（任务 {task_id}）")
+            eprint(f"\n작업 시작 전에 신호 {signum}를 받아 13으로 종료합니다. 상위에서 다시 시도하거나 대체하세요(작업 {task_id})")
             sys.exit(13)
         state["stop_verified"] = stop_active_conversation(leased_conv_id or state.get("conv_id", ""))
         release_pool_lease(leased_conv_id, my_pid, last_done=False, last_outcome="cancelled")
         state["status"] = "cancelled"
-        state["error"] = f"收到信号 {signum} 中断"
+        state["error"] = f"신호 {signum}로 중단됨"
         state["exit_code"] = 130
         elapsed_now = round(time.time() - started_ts, 2)
         state["elapsed_sec"] = elapsed_now
@@ -2495,7 +2497,7 @@ def cmd_run(args) -> int:
             save_state(state_file, state)
         except OSError:
             pass
-        eprint(f"\n已中断任务 {task_id}（信号 {signum}）")
+        eprint(f"\n작업 {task_id}를 중단했습니다(신호 {signum})")
         sys.exit(130)
 
     signal.signal(signal.SIGINT, handle_signal)
@@ -2514,7 +2516,7 @@ def cmd_run(args) -> int:
         with fair_lock("followup-dispatch", LOCK_PRIORITY_LOW, deadline_ts=dispatch_deadline_ts) as locked:
             if not locked:
                 code = 13
-                resp = {"ok": False, "code": 13, "error": f"等待派发锁超时（超过 {fmt_duration(dispatch_timeout_sec)} 未拿到会话）"}
+                resp = {"ok": False, "code": 13, "error": f"작업 전달 잠금 대기 시간 초과({fmt_duration(dispatch_timeout_sec)} 안에 대화를 얻지 못함)"}
             else:
                 if dispatch_enter_ts is None:
                     dispatch_enter_ts = time.time()
@@ -2534,7 +2536,7 @@ def cmd_run(args) -> int:
                     rem_dispatch = dispatch_deadline_ts - time.time()
                     if rem_dispatch <= 0:
                         code = 13
-                        resp = {"ok": False, "code": 13, "error": f"派发阶段超时（超过 {fmt_duration(dispatch_timeout_sec)} 未拿到会话）"}
+                        resp = {"ok": False, "code": 13, "error": f"작업 전달 단계 시간 초과({fmt_duration(dispatch_timeout_sec)} 안에 대화를 얻지 못함)"}
                     else:
                         target_mount = mount_dir or str(project_dir)
                         continue_args = [
@@ -2554,7 +2556,7 @@ def cmd_run(args) -> int:
                                 state["model_tier"] = str(c_resp.get("model_tier"))
                                 state["model_readable"] = bool(c_resp.get("model_readable", True))
                                 if c_resp.get("model_changed"):
-                                    eprint(f"[gemini-app-run] 已零弹窗切换模型 -> {state['model_tier']}")
+                                    eprint(f"[gemini-app-run] 창을 띄우지 않고 모델을 바꿨습니다 -> {state['model_tier']}")
                             code = 0
                             resp = dict(c_resp)
                             resp["dispatch_mode"] = "followup"
@@ -2587,23 +2589,23 @@ def cmd_run(args) -> int:
                         else:
                             if c_resp.get("timeout"):
                                 code = 13
-                                err_f = c_resp.get("error") or f"派发阶段超时（超过 {fmt_duration(dispatch_timeout_sec)} 未拿到会话）"
+                                err_f = c_resp.get("error") or f"작업 전달 단계 시간 초과({fmt_duration(dispatch_timeout_sec)} 안에 대화를 얻지 못함)"
                             elif c_resp.get("needs_attention"):
                                 code = EXIT_CODE_NEEDS_ATTENTION
-                                err_f = f"原会话 {target_conv_id} 处于「需要注意」(等人确认)，无法追问，请改用新派"
+                                err_f = f"원래 대화 {target_conv_id}가 「주의 필요」(사람의 확인 대기) 상태라 추가 요청을 보낼 수 없습니다. 새 작업으로 맡기세요"
                             elif c_resp.get("in_progress"):
                                 code = EXIT_CODE_CONV_UNHEALTHY
-                                err_f = f"原会话 {target_conv_id} 仍在运行中，无法追问，请改用新派"
+                                err_f = f"원래 대화 {target_conv_id}가 아직 실행 중이라 추가 요청을 보낼 수 없습니다. 새 작업으로 맡기세요"
                             else:
                                 code = c_code if c_code != 0 else EXIT_CODE_CONV_UNHEALTHY
-                                raw_err = str(c_resp.get("error") or c_resp.get("message") or "同一对话追问失败")
-                                if "防串话护栏拦截" in raw_err or "目录标签不匹配" in raw_err:
+                                raw_err = str(c_resp.get("error") or c_resp.get("message") or "같은 대화에 추가 요청을 보내지 못했습니다")
+                                if "대화 섞임 방지로 막음" in raw_err or "폴더 표시 불일치" in raw_err:
                                     entry = pool.get("conversations", {}).get(target_conv_id)
                                     if isinstance(entry, dict):
                                         entry["last_done"] = False
                                         entry["last_outcome"] = "mount_mismatch"
                                         save_pool(pool)
-                                err_f = f"{raw_err}，请改用新派"
+                                err_f = f"{raw_err}. 새 작업으로 맡기세요"
                             resp = {"ok": False, "code": code, "error": err_f, "conv_id": target_conv_id}
     else:
         pool_busy_retries = 0
@@ -2613,11 +2615,11 @@ def cmd_run(args) -> int:
         while True:
             if (pool_busy_retries > 0 or redispatch_count > 0) and gemini_was_running and not get_gemini_app_pids():
                 code = 13
-                resp = {"ok": False, "code": 13, "error": "检测到 Gemini.app 已被手动关闭，主动停止派发重试并避免强制拉起。"}
+                resp = {"ok": False, "code": 13, "error": "Gemini.app을 사용자가 직접 끈 것으로 보여, 작업 전달 재시도를 멈추고 앱을 억지로 켜지 않습니다."}
                 break
             if time.time() >= dispatch_deadline_ts:
                 code = 13
-                resp = {"ok": False, "code": 13, "error": f"派发阶段超时（超过 {fmt_duration(dispatch_timeout_sec)} 未拿到会话）"}
+                resp = {"ok": False, "code": 13, "error": f"작업 전달 단계 시간 초과({fmt_duration(dispatch_timeout_sec)} 안에 대화를 얻지 못함)"}
                 break
 
             # 第 1 步（短锁）：读取会话池并回收死租约，立刻放锁
@@ -2626,7 +2628,7 @@ def cmd_run(args) -> int:
             with fair_lock("pool-read", LOCK_PRIORITY_LOW, deadline_ts=dispatch_deadline_ts) as locked:
                 if not locked:
                     code = 13
-                    resp = {"ok": False, "code": 13, "error": f"等待派发锁超时（超过 {fmt_duration(dispatch_timeout_sec)} 未拿到会话）"}
+                    resp = {"ok": False, "code": 13, "error": f"작업 전달 잠금 대기 시간 초과({fmt_duration(dispatch_timeout_sec)} 안에 대화를 얻지 못함)"}
                     break
                 if dispatch_enter_ts is None:
                     dispatch_enter_ts = time.time()
@@ -2662,16 +2664,16 @@ def cmd_run(args) -> int:
                         chk_code, chk_data = run_helper_json(["conv-status", "--conv-id", cid], timeout_sec=chk_timeout)
                         if chk_data.get("timeout"):
                             prechecked_bad.add(cid)
-                            eprint(f"[gemini-app-run] 跳过候选复用会话 {cid}：实时 conv-status 查询超时。")
+                            eprint(f"[gemini-app-run] 재사용 후보 대화 {cid} 건너뜀: 실시간 conv-status 조회 시간 초과.")
                         elif (
                             chk_code == 0
                             and chk_data.get("ok")
                             and chk_data.get("gemini_running")
                             and not chk_data.get("conv_found")
-                            and "未能读取" not in str(chk_data.get("message") or "")
+                            and "읽지 못했습니다" not in str(chk_data.get("message") or "")
                         ):
                             prechecked_bad.add(cid)
-                            eprint(f"[gemini-app-run] 跳过候选复用会话 {cid}：侧边栏未找到该会话。")
+                            eprint(f"[gemini-app-run] 재사용 후보 대화 {cid} 건너뜀: 사이드바에 이 대화가 없습니다.")
                         elif chk_code == 0 and chk_data.get("ok") and chk_data.get("conv_found"):
                             if chk_data.get("needs_attention"):
                                 prechecked_bad.add(cid)
@@ -2681,10 +2683,10 @@ def cmd_run(args) -> int:
                                     entry["last_done"] = False
                                     entry["last_outcome"] = "needs_attention"
                                     save_pool(p_now)
-                                eprint(f"[gemini-app-run] 跳过候选复用会话 {cid}：实时状态为「需要注意」(等人确认)。")
+                                eprint(f"[gemini-app-run] 재사용 후보 대화 {cid} 건너뜀: 지금 「주의 필요」(사람의 확인 대기) 상태입니다.")
                             elif chk_data.get("in_progress"):
                                 prechecked_bad.add(cid)
-                                eprint(f"[gemini-app-run] 跳过候选复用会话 {cid}：实时状态仍为「进行中」。")
+                                eprint(f"[gemini-app-run] 재사용 후보 대화 {cid} 건너뜀: 아직 「진행 중」 상태입니다.")
                             else:
                                 found_healthy = True
                         else:
@@ -2692,14 +2694,14 @@ def cmd_run(args) -> int:
 
             if time.time() >= dispatch_deadline_ts:
                 code = 13
-                resp = {"ok": False, "code": 13, "error": f"派发阶段超时（超过 {fmt_duration(dispatch_timeout_sec)} 未拿到会话）"}
+                resp = {"ok": False, "code": 13, "error": f"작업 전달 단계 시간 초과({fmt_duration(dispatch_timeout_sec)} 안에 대화를 얻지 못함)"}
                 break
 
             # 第 3 步（短锁派发）：重新读池过滤间隙被抢走的会话，--skip-post-wait 把等生成开始移出锁外
             with fair_lock("dispatch", LOCK_PRIORITY_LOW, deadline_ts=dispatch_deadline_ts) as locked:
                 if not locked:
                     code = 13
-                    resp = {"ok": False, "code": 13, "error": f"等待派发锁超时（超过 {fmt_duration(dispatch_timeout_sec)} 未拿到会话）"}
+                    resp = {"ok": False, "code": 13, "error": f"작업 전달 잠금 대기 시간 초과({fmt_duration(dispatch_timeout_sec)} 안에 대화를 얻지 못함)"}
                     break
                 pool = load_pool()
                 if reap_dead_pool_leases(pool):
@@ -2721,7 +2723,7 @@ def cmd_run(args) -> int:
                 rem_dispatch = dispatch_deadline_ts - time.time()
                 if rem_dispatch <= 0:
                     code = 13
-                    resp = {"ok": False, "code": 13, "error": f"派发阶段超时（超过 {fmt_duration(dispatch_timeout_sec)} 未拿到会话）"}
+                    resp = {"ok": False, "code": 13, "error": f"작업 전달 단계 시간 초과({fmt_duration(dispatch_timeout_sec)} 안에 대화를 얻지 못함)"}
                 else:
                     helper_args = ["dispatch", "--dir", str(project_dir), "--prompt", prompt, "--skip-post-wait"]
                     if mount_dir:
@@ -2746,7 +2748,7 @@ def cmd_run(args) -> int:
                             state["model_tier"] = str(resp.get("model_tier"))
                             state["model_readable"] = bool(resp.get("model_readable", True))
                             if resp.get("model_changed"):
-                                eprint(f"[gemini-app-run] 已零弹窗切换模型 -> {state['model_tier']}")
+                                eprint(f"[gemini-app-run] 창을 띄우지 않고 모델을 바꿨습니다 -> {state['model_tier']}")
                         cid = resp.get("conv_id") or ""
                         actual_mount_now = os.path.realpath(resp.get("mount_dir") or mount_dir or str(project_dir))
                         if cid:
@@ -2792,21 +2794,21 @@ def cmd_run(args) -> int:
                                     dirty_pool = True
                             if dirty_pool:
                                 save_pool(pool)
-                            eprint(f"[gemini-app-run] 已从复用候选剔除目录不匹配槽位：{', '.join(invalid_list)}")
+                            eprint(f"[gemini-app-run] 폴더가 맞지 않는 대화 칸을 재사용 후보에서 뺐습니다: {', '.join(invalid_list)}")
 
             if code == 0 and resp.get("ok"):
                 break
             if time.time() >= dispatch_deadline_ts:
                 code = 13
                 if not resp.get("error"):
-                    resp = {"ok": False, "code": 13, "error": f"派发阶段超时（超过 {fmt_duration(dispatch_timeout_sec)} 未拿到会话）"}
+                    resp = {"ok": False, "code": 13, "error": f"작업 전달 단계 시간 초과({fmt_duration(dispatch_timeout_sec)} 안에 대화를 얻지 못함)"}
                 break
             if code == 14 and resp.get("dispatch_mode", "reuse") != "new_menu" and not is_maybe_sent(resp) and redispatch_count < MAX_REDISPATCH_NEW_CONV:
                 redispatch_count += 1
                 force_new_conv = True
                 eprint(
-                    f"[gemini-app-run] 警告：任务 {task_id} 派发发送失败（退出码 14），"
-                    f"改开新对话重派（第 {redispatch_count}/{MAX_REDISPATCH_NEW_CONV} 次）。"
+                    f"[gemini-app-run] 경고: 작업 {task_id}를 보내지 못해(종료 코드 14) "
+                    f"새 대화로 다시 맡깁니다({redispatch_count}/{MAX_REDISPATCH_NEW_CONV}번째)."
                 )
                 continue
             if code == 13 and resp.get("pool_all_busy") and time.time() < dispatch_deadline_ts:
@@ -2819,16 +2821,16 @@ def cmd_run(args) -> int:
                         "code": 13,
                         "pool_all_busy": True,
                         "error": (
-                            f"派发中止：连续 {pool_busy_retries} 次扫描未找到可用空闲复用槽位（pool_all_busy），"
-                            f"已停止重试避免持续切换侧边栏。可等待当前任务完成后重试，或执行 "
-                            f"`gemini-app-run prepare-pool --dir {mount_dir or project_dir}` 补充槽位。"
+                            f"작업 전달 중단: {pool_busy_retries}번 연속 찾아봤지만 쉬는 대화 칸이 없습니다(pool_all_busy). "
+                            f"사이드바가 계속 바뀌지 않도록 재시도를 멈췄습니다. 지금 작업이 끝난 뒤 다시 시도하거나 "
+                            f"`gemini-app-run prepare-pool --dir {mount_dir or project_dir}`를 실행해 대화 칸을 늘리세요."
                         ),
                     }
                     break
                 wait_sec = min(pool_busy_wait_sec, max(0.0, dispatch_deadline_ts - time.time()))
                 eprint(
-                    f"[gemini-app-run] 复用槽位全忙（第 {pool_busy_retries}/{max_pool_busy_retries} 次），"
-                    f"{wait_sec:.1f}s 后重试..."
+                    f"[gemini-app-run] 대화 칸이 모두 사용 중입니다({pool_busy_retries}/{max_pool_busy_retries}번째). "
+                    f"{wait_sec:.1f}초 뒤 다시 시도합니다..."
                 )
                 wait_until = time.monotonic() + wait_sec
                 app_closed_during_wait = False
@@ -2838,17 +2840,17 @@ def cmd_run(args) -> int:
                         break
                     time.sleep(min(0.5, max(0.0, wait_until - time.monotonic())))
                 if app_closed_during_wait or (gemini_was_running and not get_gemini_app_pids()):
-                    resp = {"ok": False, "code": 13, "error": "检测到 Gemini.app 已被手动关闭，主动停止派发重试并避免强制拉起。"}
+                    resp = {"ok": False, "code": 13, "error": "Gemini.app을 사용자가 직접 끈 것으로 보여, 작업 전달 재시도를 멈추고 앱을 억지로 켜지 않습니다."}
                     break
                 continue
             break
 
     if code == 0 and resp.get("ok") and not (leased_conv_id or resp.get("conv_id")):
         code = 13
-        resp = {"ok": False, "error": "派发未拿到 conv_id"}
+        resp = {"ok": False, "error": "작업 전달 후 conv_id를 받지 못했습니다"}
     if code != 0 or not resp.get("ok"):
         release_pool_lease(leased_conv_id, my_pid, last_done=False, last_outcome="failed")
-        err_msg = resp.get("error") or f"派发任务失败（退出码 {code}）"
+        err_msg = resp.get("error") or f"작업 전달 실패(종료 코드 {code})"
         state["status"] = "failed"
         state["app_state"] = "failed"
         state["app_checked_at"] = datetime.datetime.now().isoformat(timespec="seconds")
@@ -2857,7 +2859,7 @@ def cmd_run(args) -> int:
         state["redispatch_count"] = redispatch_count
         state["elapsed_sec"] = round(time.time() - started_ts, 2)
         save_state(state_file, state)
-        eprint(f"派发失败（退出码 {state['exit_code']}）：{err_msg}")
+        eprint(f"작업 전달 실패(종료 코드 {state['exit_code']}): {err_msg}")
         return state["exit_code"]
 
     fg_sec = float(resp.get("foreground_sec", 0.0) or 0.0)
@@ -2907,16 +2909,16 @@ def cmd_run(args) -> int:
         state["restore_sec"] = restore_sec
     save_state(state_file, state)
 
-    skip_note = "，已后台跳过备份上限提示" if backup_skipped else ""
-    conv_note = f"，会话={leased_conv_id}" if leased_conv_id else ""
+    skip_note = ", 백업 한도 안내는 뒤에서 건너뜀" if backup_skipped else ""
+    conv_note = f", 대화={leased_conv_id}" if leased_conv_id else ""
     restore_note = ""
     if dispatch_mode == "new_menu" or desktop_restored:
         rsec_str = f"{float(restore_sec):.2f}s" if restore_sec is not None else "0.00s"
         steps_str = ",".join(restore_steps) if restore_steps else "none"
-        restore_note = f"，桌面恢复={desktop_restored}(原态={gemini_prev_state or 'unknown'},步骤={steps_str},耗时={rsec_str})"
+        restore_note = f", 화면 복구={desktop_restored}(원래 상태={gemini_prev_state or 'unknown'}, 단계={steps_str}, 시간={rsec_str})"
     eprint(
-        f"[gemini-app-run] 任务 {task_id} 已后台派发（模式={dispatch_mode}，目录挂载={folder_mode} -> {actual_mount}"
-        f"{conv_note}，占用前台 {fg_sec:.2f}s{skip_note}{restore_note}），等待 {result_path} 出现末行 DONE（超时 {args.timeout} 分钟）..."
+        f"[gemini-app-run] 작업 {task_id}를 뒤에서 맡겼습니다(방식={dispatch_mode}, 폴더 연결={folder_mode} -> {actual_mount}"
+        f"{conv_note}, 앞 화면 사용 {fg_sec:.2f}초{skip_note}{restore_note}). {result_path} 마지막 줄에 DONE이 나올 때까지 기다립니다(제한 {args.timeout}분)..."
     )
 
     backup_check_sec = get_backup_check_interval_sec()
@@ -2986,13 +2988,13 @@ def cmd_run(args) -> int:
                                     touch_alive_file(task_dir)
                                     state["app_state"] = "working"
                                     save_state(state_file, state)
-                                    eprint(f"[gemini-app-run] 任务 {task_id} 交回自检未过（{'；'.join(q_issues)}），已同会话追问第 {quality_followup_count}/{MAX_QUALITY_FOLLOWUPS} 轮。")
+                                    eprint(f"[gemini-app-run] 작업 {task_id}의 결과가 제출 전 검사를 통과하지 못해({'; '.join(q_issues)}) 같은 대화에 {quality_followup_count}/{MAX_QUALITY_FOLLOWUPS}번째 보완을 요청했습니다.")
                                     continue
-                                eprint(f"[gemini-app-run] 警告：任务 {task_id} 交回自检追问发送失败（退出码 {q_code}），降级为 partial 交回。")
+                                eprint(f"[gemini-app-run] 경고: 작업 {task_id}의 보완 요청을 보내지 못해(종료 코드 {q_code}) partial로 낮춰 돌려줍니다.")
                             downgrade_result_to_partial(result_path, q_issues)
                             state["quality_downgraded"] = True
                             state["quality_issues"] = q_issues
-                            eprint(f"[gemini-app-run] 任务 {task_id} 追问 {quality_followup_count}/{MAX_QUALITY_FOLLOWUPS} 轮后仍未达标，已降级为 状态: partial 交回主线。")
+                            eprint(f"[gemini-app-run] 작업 {task_id}는 보완을 {quality_followup_count}/{MAX_QUALITY_FOLLOWUPS}번 요청했지만 기준을 채우지 못해 상태: partial로 낮춰 돌려줍니다.")
                     lease_last_done = True
                     lease_last_outcome = "done"
                     elapsed = round(time.time() - started_ts, 2)
@@ -3009,7 +3011,7 @@ def cmd_run(args) -> int:
                     state["extended"] = extended_count
                     state["quality_followups"] = quality_followup_count
                     save_state(state_file, state)
-                    eprint(f"[gemini-app-run] 任务 {task_id} 完成，耗时 {fmt_duration(elapsed)}（排队 {queue_sec_val:.1f}s / 派发 {dispatch_sec_val:.1f}s / 生成 {elapsed:.1f}s）。")
+                    eprint(f"[gemini-app-run] 작업 {task_id} 완료, 걸린 시간 {fmt_duration(elapsed)}(대기 {queue_sec_val:.1f}초 / 전달 {dispatch_sec_val:.1f}초 / 작업 {elapsed:.1f}초).")
                     print(str(result_path))
                     return 0
 
@@ -3036,9 +3038,9 @@ def cmd_run(args) -> int:
                         state["app_checked_at"] = datetime.datetime.now().isoformat(timespec="seconds")
                         touch_alive_file(task_dir)
                         save_state(state_file, state)
-                        eprint(f"[gemini-app-run] 任务 {task_id} 已执行第 {steered_count} 次中途插话（会话={active_conv_id}），继续等待结果...")
+                        eprint(f"[gemini-app-run] 작업 {task_id}에 {steered_count}번째 중간 지시를 보냈습니다(대화={active_conv_id}). 결과를 계속 기다립니다...")
                     else:
-                        eprint(f"[gemini-app-run] 警告：任务 {task_id} 中途插话失败：{err_s}")
+                        eprint(f"[gemini-app-run] 경고: 작업 {task_id}에 중간 지시를 보내지 못했습니다: {err_s}")
 
             now = time.time()
             if now >= deadline_ts:
@@ -3060,15 +3062,15 @@ def cmd_run(args) -> int:
                     state["deadline_ts"] = deadline_ts
                     save_state(state_file, state)
                     eprint(
-                        f"[gemini-app-run] 任务 {task_id} 仍在产出，自动延长时限"
-                        f"（第 {extended_count} 次，延长至总计 {fmt_duration(deadline_ts - started_ts)}）。"
+                        f"[gemini-app-run] 작업 {task_id}가 아직 결과를 쓰고 있어 제한 시간을 자동으로 늘립니다"
+                        f"({extended_count}번째, 모두 {fmt_duration(deadline_ts - started_ts)}까지)."
                     )
                     continue
                 lease_last_done = False
                 lease_last_outcome = "timeout"
                 state["stop_verified"] = stop_active_conversation(active_conv_id)
                 elapsed = round(now - started_ts, 2)
-                reason = f"等待超时（已等 {args.timeout} 分钟，实际 {fmt_duration(elapsed)}）：{detail}"
+                reason = f"대기 시간 초과({args.timeout}분 기다림, 실제 {fmt_duration(elapsed)}): {detail}"
                 state["status"] = "timeout"
                 if state.get("app_state") != "lost":
                     state["app_state"] = "failed"
@@ -3083,9 +3085,9 @@ def cmd_run(args) -> int:
                 state["elapsed_sec"] = elapsed
                 state["generate_seconds"] = elapsed
                 save_state(state_file, state)
-                eprint(f"错误（退出码 124）：{reason}")
-                eprint(f"  任务书副本：{brief_dst}")
-                eprint(f"  期望结果路径：{result_path}")
+                eprint(f"오류(종료 코드 124): {reason}")
+                eprint(f"  작업 지시서 사본: {brief_dst}")
+                eprint(f"  결과가 나올 위치: {result_path}")
                 return 124
 
             if now - last_backup_check_ts >= backup_check_sec:
@@ -3095,7 +3097,7 @@ def cmd_run(args) -> int:
                     state["backup_skipped"] = True
                     state["backup_skipped_count"] = int(state.get("backup_skipped_count", 0)) + 1
                     save_state(state_file, state)
-                    eprint(f"[gemini-app-run] 任务 {task_id} 等待期间检测到备份上限提示，已后台点击「继续」跳过备份。")
+                    eprint(f"[gemini-app-run] 작업 {task_id}를 기다리는 중 백업 한도 안내가 떠서 뒤에서 「계속」을 눌러 건너뛰었습니다.")
 
             if active_conv_id and now - last_continue_check_ts >= continue_check_sec:
                 last_continue_check_ts = now
@@ -3152,8 +3154,8 @@ def cmd_run(args) -> int:
                         state["elapsed_sec"] = round(now - started_ts, 2)
                         lease_last_outcome = "lost"
                         eprint(
-                            f"[gemini-app-run] 警告：任务 {task_id} 会话 {active_conv_id} 连续 {fmt_duration(no_found_sec)} 未在侧边栏找到"
-                            f"且任务目录 {task_dir} 无文件变动，已记录 app_state=lost。"
+                            f"[gemini-app-run] 경고: 작업 {task_id}의 대화 {active_conv_id}가 {fmt_duration(no_found_sec)} 동안 사이드바에 보이지 않고 "
+                            f"작업 폴더 {task_dir}에도 바뀐 파일이 없어 app_state=lost로 기록했습니다."
                         )
                         save_state(state_file, state)
                         return EXIT_CODE_CONV_LOST
@@ -3168,7 +3170,7 @@ def cmd_run(args) -> int:
                             no_progress_continue_count = 0
                     state["continue_count"] = continue_count
                     if chk_data.get("tool_allowed"):
-                        eprint(f"[gemini-app-run] [{checked_iso}] 会话 {active_conv_id} 已允许工具 {chk_data['tool_allowed']}")
+                        eprint(f"[gemini-app-run] [{checked_iso}] 대화 {active_conv_id}에서 도구 {chk_data['tool_allowed']} 사용을 허용했습니다")
                         if no_progress_continue_count > 0:
                             no_progress_continue_count = 0
                         last_progress_file_activity = max(last_progress_file_activity, latest_file_activity)
@@ -3184,8 +3186,8 @@ def cmd_run(args) -> int:
                             needs_attention_since = now
                             state["needs_attention_since"] = checked_iso
                             eprint(
-                                f"[gemini-app-run] 警告：任务 {task_id} 会话 {active_conv_id} 处于「需要注意」(等人确认)，"
-                                f"不写 .alive 心跳，满 {fmt_duration(needs_attention_fail_sec)} 仍未完成将按失败交回。"
+                                f"[gemini-app-run] 경고: 작업 {task_id}의 대화 {active_conv_id}가 「주의 필요」(사람의 확인 대기) 상태입니다. "
+                                f".alive 신호를 쓰지 않으며, {fmt_duration(needs_attention_fail_sec)} 안에 끝나지 않으면 실패로 돌려줍니다."
                             )
                         done_now, _ = check_result_done(result_path)
                         if done_now:
@@ -3196,7 +3198,7 @@ def cmd_run(args) -> int:
                             lease_last_outcome = "needs_attention"
                             state["stop_verified"] = stop_active_conversation(active_conv_id)
                             elapsed = round(now - started_ts, 2)
-                            reason = f"Gemini App 对话在等人确认(需要注意),会话 {active_conv_id}"
+                            reason = f"Gemini 앱 대화가 사람의 확인을 기다리고 있습니다(주의 필요). 대화 {active_conv_id}"
                             state["status"] = "failed"
                             state["app_state"] = "needs_attention"
                             state["finished_at"] = checked_iso
@@ -3204,7 +3206,7 @@ def cmd_run(args) -> int:
                             state["exit_code"] = EXIT_CODE_NEEDS_ATTENTION
                             state["elapsed_sec"] = elapsed
                             save_state(state_file, state)
-                            eprint(f"错误（退出码 {EXIT_CODE_NEEDS_ATTENTION}）：{reason}")
+                            eprint(f"오류(종료 코드 {EXIT_CODE_NEEDS_ATTENTION}): {reason}")
                             return EXIT_CODE_NEEDS_ATTENTION
                         save_state(state_file, state)
                     elif chk_data.get("in_progress"):
@@ -3269,8 +3271,8 @@ def cmd_run(args) -> int:
                                 save_state(state_file, state)
                                 last_continue_check_ts = time.time()
                                 eprint(
-                                    f"[gemini-app-run] 任务 {task_id} 检测到会话 {active_conv_id} 已停止且 result.md 末行无 DONE，"
-                                    f"已在同会话发送第 {continue_count}/{MAX_CONTINUE_COUNT} 次续跑提示。"
+                                    f"[gemini-app-run] 작업 {task_id}의 대화 {active_conv_id}가 멈췄는데 result.md 마지막 줄에 DONE이 없어 "
+                                    f"같은 대화에 {continue_count}/{MAX_CONTINUE_COUNT}번째 이어서 진행 요청을 보냈습니다."
                                 )
                             elif is_maybe_sent(c_data):
                                 # 续跑提示可能已经发出，只是界面没刷新：按已续跑处理，不再重发，避免重复提示。
@@ -3288,19 +3290,19 @@ def cmd_run(args) -> int:
                                 save_state(state_file, state)
                                 last_continue_check_ts = time.time()
                                 eprint(
-                                    f"[gemini-app-run] 任务 {task_id} 续跑提示可能已在会话 {active_conv_id} 发出（界面未刷新），"
-                                    f"按第 {continue_count}/{MAX_CONTINUE_COUNT} 次续跑处理，不再重发。"
+                                    f"[gemini-app-run] 작업 {task_id}의 이어서 진행 요청이 대화 {active_conv_id}에 이미 보내졌을 수 있어(화면이 아직 안 바뀜) "
+                                    f"{continue_count}/{MAX_CONTINUE_COUNT}번째 요청으로 세고 다시 보내지 않습니다."
                                 )
                             else:
                                 continue_send_fail_count += 1
-                                err_detail = c_data.get("error") or f"续跑发送失败（退出码 {c_code}）"
+                                err_detail = c_data.get("error") or f"이어서 진행 요청 실패(종료 코드 {c_code})"
                                 state["app_state"] = "stopped_retrying"
                                 state["app_checked_at"] = datetime.datetime.now().isoformat(timespec="seconds")
                                 state["last_continue_error"] = err_detail
                                 save_state(state_file, state)
                                 eprint(
-                                    f"[gemini-app-run] 警告：任务 {task_id} 尝试在会话 {active_conv_id} 续跑失败"
-                                    f"（连续第 {continue_send_fail_count}/{MAX_CONTINUE_SEND_FAILS} 次）：{err_detail}"
+                                    f"[gemini-app-run] 경고: 작업 {task_id}를 대화 {active_conv_id}에서 이어서 진행하지 못했습니다"
+                                    f"({continue_send_fail_count}/{MAX_CONTINUE_SEND_FAILS}번 연속): {err_detail}"
                                 )
                                 if continue_send_fail_count >= MAX_CONTINUE_SEND_FAILS:
                                     if redispatch_count < MAX_REDISPATCH_NEW_CONV:
@@ -3339,15 +3341,15 @@ def cmd_run(args) -> int:
                                             save_state(state_file, state)
                                             last_continue_check_ts = time.time()
                                             eprint(
-                                                f"[gemini-app-run] 任务 {task_id} 在会话 {old_cid} 连续 {MAX_CONTINUE_SEND_FAILS} 次续跑发送失败，"
-                                                f"已改开新对话 {active_conv_id} 重派（第 {redispatch_count}/{MAX_REDISPATCH_NEW_CONV} 次）。"
+                                                f"[gemini-app-run] 작업 {task_id}: 대화 {old_cid}에 이어서 진행 요청을 {MAX_CONTINUE_SEND_FAILS}번 연속 보내지 못해 "
+                                                f"새 대화 {active_conv_id}로 다시 맡겼습니다({redispatch_count}/{MAX_REDISPATCH_NEW_CONV}번째)."
                                             )
                                         else:
                                             exit_code = r_code if r_code != 0 else 14
                                             elapsed = round(time.time() - started_ts, 2)
                                             reason = (
-                                                f"会话 {old_cid} 连续 {MAX_CONTINUE_SEND_FAILS} 次续跑发送失败，"
-                                                f"改开新对话重派仍失败：{r_resp.get('error') or f'退出码 {exit_code}'}"
+                                                f"대화 {old_cid}에 이어서 진행 요청을 {MAX_CONTINUE_SEND_FAILS}번 연속 보내지 못했고, "
+                                                f"새 대화로 다시 맡기는 것도 실패했습니다: {r_resp.get('error') or f'종료 코드 {exit_code}'}"
                                             )
                                             lease_last_done = False
                                             lease_last_outcome = "failed"
@@ -3359,14 +3361,14 @@ def cmd_run(args) -> int:
                                             state["redispatch_count"] = redispatch_count
                                             state["elapsed_sec"] = elapsed
                                             save_state(state_file, state)
-                                            eprint(f"错误（退出码 {exit_code}）：{reason}")
+                                            eprint(f"오류(종료 코드 {exit_code}): {reason}")
                                             return exit_code
                                     else:
                                         exit_code = c_code if c_code != 0 else EXIT_CODE_CONTINUE_EXHAUSTED
                                         elapsed = round(time.time() - started_ts, 2)
                                         reason = (
-                                            f"会话 {active_conv_id} 连续 {continue_send_fail_count} 次续跑发送失败"
-                                            f"（已换新对话重派 {redispatch_count}/{MAX_REDISPATCH_NEW_CONV} 次仍失败）：{err_detail}"
+                                            f"대화 {active_conv_id}에 이어서 진행 요청을 {continue_send_fail_count}번 연속 보내지 못했습니다"
+                                            f"(새 대화로도 {redispatch_count}/{MAX_REDISPATCH_NEW_CONV}번 다시 맡겼지만 실패): {err_detail}"
                                         )
                                         lease_last_done = False
                                         lease_last_outcome = "continue_exhausted"
@@ -3379,7 +3381,7 @@ def cmd_run(args) -> int:
                                         state["redispatch_count"] = redispatch_count
                                         state["elapsed_sec"] = elapsed
                                         save_state(state_file, state)
-                                        eprint(f"错误（退出码 {exit_code}）：{reason}")
+                                        eprint(f"오류(종료 코드 {exit_code}): {reason}")
                                         return exit_code
                         else:
                             final_chk_ok, final_chk_data = try_check_conv_status_nonblocking(active_conv_id, allow_tool=True)
@@ -3392,7 +3394,7 @@ def cmd_run(args) -> int:
                                     touch_alive_file(task_dir, time.time())
                                     save_state(state_file, state)
                                     eprint(
-                                        f"[gemini-app-run] 任务 {task_id} 判停前复核会话 {active_conv_id} 仍在运行，重置续跑额度并继续等待。"
+                                        f"[gemini-app-run] 작업 {task_id}: 멈춤으로 판정하기 전에 확인해 보니 대화 {active_conv_id}가 아직 실행 중입니다. 이어서 진행 횟수를 초기화하고 계속 기다립니다."
                                     )
                                     continue
                                 if final_chk_data.get("needs_attention"):
@@ -3407,9 +3409,9 @@ def cmd_run(args) -> int:
                             lease_last_outcome = "continue_exhausted"
                             elapsed = round(time.time() - started_ts, 2)
                             reason = (
-                                f"会话 {active_conv_id} 提前停止，已续跑 {no_progress_continue_count}/{MAX_CONTINUE_COUNT} 次"
-                                f"（累计 {continue_count}/{max_total_continue_count} 次）仍未写出末行 DONE"
-                                f"（已运行 {fmt_duration(elapsed)}）：{detail_now}"
+                                f"대화 {active_conv_id}가 일찍 멈췄고, 이어서 진행 요청을 {no_progress_continue_count}/{MAX_CONTINUE_COUNT}번"
+                                f"(누적 {continue_count}/{max_total_continue_count}번) 보냈지만 마지막 줄에 DONE이 없습니다"
+                                f"({fmt_duration(elapsed)} 실행): {detail_now}"
                             )
                             state["status"] = "failed"
                             state["app_state"] = "failed"
@@ -3421,9 +3423,9 @@ def cmd_run(args) -> int:
                             state["redispatch_count"] = redispatch_count
                             state["elapsed_sec"] = elapsed
                             save_state(state_file, state)
-                            eprint(f"错误（退出码 {EXIT_CODE_CONTINUE_EXHAUSTED}）：{reason}")
-                            eprint(f"  任务书副本：{brief_dst}")
-                            eprint(f"  期望结果路径：{result_path}")
+                            eprint(f"오류(종료 코드 {EXIT_CODE_CONTINUE_EXHAUSTED}): {reason}")
+                            eprint(f"  작업 지시서 사본: {brief_dst}")
+                            eprint(f"  결과가 나올 위치: {result_path}")
                             return EXIT_CODE_CONTINUE_EXHAUSTED
 
             sleep_for = min(poll_sec, max(0.2, deadline_ts - now))
@@ -3435,32 +3437,32 @@ def cmd_run(args) -> int:
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="gemini-app-run",
-        description="纯后台调用本机 /Applications/Gemini.app 任务模式派活，在项目目录 .gemini-task/<时间戳>/ 交接。",
+        description="이 Mac의 /Applications/Gemini.app 작업 모드에 뒤에서 일을 맡기고, 프로젝트 폴더의 .gemini-task/<시각>/에서 주고받습니다.",
     )
     p.add_argument(
         "command",
         nargs="?",
         choices=["status", "check", "dump", "resolve-mount", "connect-folder", "setup-roots", "prepare-pool", "pool-status", "pool-free", "dismiss-backup-prompt", "conv-health", "conv-activity", "rename-conv", "read-model"],
-        help="子命令：status / check / dump / resolve-mount / connect-folder / setup-roots / prepare-pool / pool-status / pool-free / dismiss-backup-prompt / conv-health / rename-conv / read-model",
+        help="하위 명령: status / check / dump / resolve-mount / connect-folder / setup-roots / prepare-pool / pool-status / pool-free / dismiss-backup-prompt / conv-health / rename-conv / read-model",
     )
-    p.add_argument("roots", nargs="*", help="配合 setup-roots 使用，自定义要预连的父目录列表")
-    p.add_argument("--dir", help="项目文件夹路径（或 connect-folder / resolve-mount / prepare-pool / pool-free 的目标目录）")
-    p.add_argument("--brief", help="任务书文件路径（将拷贝到 <项目文件夹>/.gemini-task/<时间戳>/brief.md）")
-    p.add_argument("--model", help="指定 Gemini.app 使用的模型名称（如 Neon / Hydrogen），不传则读取 GEMINI_APP_DEFAULT_MODEL 或沿用界面当前模型")
-    p.add_argument("--conv-id", help="指定复用或检查的会话 ID（followup 追问或 conv-health / rename-conv 使用）")
-    p.add_argument("--conv-title", help="派发后把侧栏会话改成的标题（≤28 字）")
-    p.add_argument("--title", help="配合 rename-conv 子命令使用的目标标题")
-    p.add_argument("--app-tag", help="运行目录对应的 4 位短编号（写进任务状态与池记录）")
-    p.add_argument("--line", help="派活所属线名（未显式传 --conv-title 时可自动拼标题）")
-    p.add_argument("--steer-file", help="中途插话信号文件路径（steer --now 写入，由本进程消费并停+发新指令）")
-    p.add_argument("--quality-gate", action="store_true", help="启用交回自检与自动追问（最多 2 轮，仍不达标降级为 partial）")
-    p.add_argument("--count", type=int, default=1, help="配合 prepare-pool 使用，预建复用会话槽位数（默认 1）")
-    p.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_MIN, help="等待 result.md 末行 DONE 的超时时间（单位：分钟，默认 15）")
-    p.add_argument("--poll", type=float, default=DEFAULT_POLL_SEC, help="轮询 result.md 的间隔秒数（默认 2）")
-    p.add_argument("--allow-folder-menu", action="store_true", help="无空闲已挂载会话时显式允许弹出文件夹菜单新建槽位（默认禁止，保证零浮窗零抢焦点）")
-    p.add_argument("--allow-open-panel", action="store_true", help="兼容旧参数：透传给 helper")
-    p.add_argument("--all", action="store_true", help="配合 status 使用，显示全部历史任务记录")
-    p.add_argument("--json", action="store_true", help="配合 resolve-mount / pool-free / conv-health / rename-conv / read-model 使用，输出原始 JSON")
+    p.add_argument("roots", nargs="*", help="setup-roots와 함께 사용: 확인할 상위 폴더 목록")
+    p.add_argument("--dir", help="프로젝트 폴더 경로(connect-folder / resolve-mount / prepare-pool / pool-free에서는 대상 폴더)")
+    p.add_argument("--brief", help="작업 지시서 파일 경로(<프로젝트 폴더>/.gemini-task/<시각>/brief.md로 복사됨)")
+    p.add_argument("--model", help="Gemini.app에서 쓸 모델 이름(예: Neon / Hydrogen). 없으면 GEMINI_APP_DEFAULT_MODEL을 읽거나 앱의 현재 모델을 그대로 씁니다")
+    p.add_argument("--conv-id", help="다시 쓰거나 확인할 대화 ID(추가 요청, conv-health, rename-conv에서 사용)")
+    p.add_argument("--conv-title", help="작업을 맡긴 뒤 사이드바 대화에 붙일 이름(28자 이하)")
+    p.add_argument("--title", help="rename-conv와 함께 사용: 새 이름")
+    p.add_argument("--app-tag", help="실행 폴더의 네 자리 짧은 번호(작업 상태와 대화 칸 기록에 남음)")
+    p.add_argument("--line", help="작업을 맡긴 흐름 이름(--conv-title이 없으면 이름을 자동으로 만들 때 사용)")
+    p.add_argument("--steer-file", help="중간 지시 신호 파일 경로(steer --now가 쓰고, 이 프로세스가 읽어 멈춤 + 새 지시를 보냄)")
+    p.add_argument("--quality-gate", action="store_true", help="제출 전 검사와 자동 보완 요청 켜기(최대 2번, 그래도 부족하면 partial로 낮춤)")
+    p.add_argument("--count", type=int, default=1, help="prepare-pool과 함께 사용: 미리 만들 대화 칸 수(기본 1)")
+    p.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_MIN, help="result.md 마지막 줄 DONE을 기다릴 제한 시간(단위: 분, 기본 15)")
+    p.add_argument("--poll", type=float, default=DEFAULT_POLL_SEC, help="result.md를 확인하는 간격(초, 기본 2)")
+    p.add_argument("--allow-folder-menu", action="store_true", help="쉬는 대화 칸이 없을 때 폴더 메뉴를 띄워 새로 만드는 것을 허용(기본은 막음: 창이 뜨거나 초점을 뺏지 않게)")
+    p.add_argument("--allow-open-panel", action="store_true", help="예전 옵션 호환용: helper에 그대로 전달")
+    p.add_argument("--all", action="store_true", help="status와 함께 사용: 지난 작업 기록까지 모두 표시")
+    p.add_argument("--json", action="store_true", help="resolve-mount / pool-free / conv-health / rename-conv / read-model과 함께 사용: 원본 JSON 출력")
     return p
 
 
@@ -3493,7 +3495,7 @@ def main() -> int:
     if args.command == "rename-conv":
         title = (args.title or args.conv_title or "").strip()[:MAX_CONV_TITLE_CHARS]
         if not args.conv_id or not title:
-            parser.error("rename-conv 需要 --conv-id 和 --title")
+            parser.error("rename-conv에는 --conv-id와 --title이 필요합니다")
         with fair_lock("rename-conv", LOCK_PRIORITY_LOW):
             r_code, r_resp = run_helper_json(["rename-conv", "--conv-id", args.conv_id, "--title", title], timeout_sec=RENAME_HELPER_TIMEOUT_SEC)
         print(json.dumps(r_resp, ensure_ascii=False))
@@ -3504,13 +3506,13 @@ def main() -> int:
         return 0 if info.get("model_readable") else 1
     if args.command == "conv-activity":
         if not args.conv_id:
-            parser.error("conv-activity 需要 --conv-id")
+            parser.error("conv-activity에는 --conv-id가 필요합니다")
         ok, data = try_check_conv_status_nonblocking(args.conv_id)
         print(json.dumps(data, ensure_ascii=False))
         return 0 if ok else 1
 
     if not args.dir or not args.brief:
-        eprint("错误：派活必须同时指定 --dir <项目文件夹> 和 --brief <任务书文件>（或使用子命令 status / check / dump / resolve-mount / connect-folder / setup-roots）。")
+        eprint("오류: 작업을 맡기려면 --dir <프로젝트 폴더>와 --brief <작업 지시서 파일>이 모두 필요합니다(또는 하위 명령 status / check / dump / resolve-mount / connect-folder / setup-roots 사용).")
         parser.print_help(sys.stderr)
         return 2
 

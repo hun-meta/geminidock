@@ -343,7 +343,7 @@ class TestColabMCPBridge(unittest.TestCase):
 
             rec = client.rpc(8, "tools/call", {"name": "colab_call_tool", "arguments": {"name": "colab_gpu_run"}})
             self.assertTrue(rec["result"]["isError"])
-            self.assertIn("递归", rec["result"]["content"][0]["text"])
+            self.assertIn("다시 부를 수는 없습니다", rec["result"]["content"][0]["text"])
         finally:
             client.close()
 
@@ -392,7 +392,7 @@ class TestColabMCPBridge(unittest.TestCase):
             # 3. Invalid GPU rejected before calling CLI (blocks silent A100 fallback)
             bad_gpu = client.rpc(4, "tools/call", {"name": "colab_gpu_run", "arguments": {"code": "print(1)", "gpu": "RTX9999"}})
             self.assertTrue(bad_gpu["result"]["isError"])
-            self.assertIn("不支持的 gpu", bad_gpu["result"]["content"][0]["text"])
+            self.assertIn("지원하지 않는 gpu", bad_gpu["result"]["content"][0]["text"])
 
             # 4. Persistent session new -> exec -> file ops -> stop
             new_r = client.rpc(5, "tools/call", {"name": "colab_session_new", "arguments": {"session": "gpu1", "gpu": "L4", "high_mem": True}})

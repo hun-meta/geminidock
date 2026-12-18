@@ -166,7 +166,7 @@ if cmd == "dispatch":
         print(json.dumps({
             "ok": False,
             "code": 13,
-            "error": "已登记槽位目录不匹配",
+            "error": "등록된 대화 칸의 폴더 불일치",
             "dispatch_mode": "reuse_failed",
             "pool_all_busy": False,
             "invalid_convs": json.loads(fake_invalid_convs_raw),
@@ -399,7 +399,7 @@ if cmd == "continue-conv":
         print(json.dumps({
             "ok": False,
             "code": 14,
-            "error": f"后台切换到会话 {cid} 失败（AXError {press_err}）",
+            "error": f"뒤에서 대화 {cid}로 바꾸지 못했습니다(AXError {press_err})",
             "mount_dir": mount,
             "conv_id": cid,
             "conv_found": True,
@@ -414,7 +414,7 @@ if cmd == "continue-conv":
         print(json.dumps({
             "ok": False,
             "code": 14,
-            "error": "后台点击发送按钮后输入框未清空，任务可能已发出（MAYBE_SENT），为避免重复发送不再重试",
+            "error": "뒤에서 보내기 버튼을 눌렀지만 입력창이 비워지지 않았습니다. 이미 보내졌을 수 있어(MAYBE_SENT) 중복을 막기 위해 다시 보내지 않습니다",
             "mount_dir": mount,
             "conv_id": cid,
             "conv_found": True,
@@ -425,7 +425,7 @@ if cmd == "continue-conv":
         print(json.dumps({
             "ok": False,
             "code": 13,
-            "error": f"防串话护栏拦截：会话 {cid} 正文未包含本件挂载路径 {mount} 或目录标签不匹配，拒绝发送续跑提示",
+            "error": f"대화 섞임 방지로 막음: 대화 {cid} 본문에 이 작업의 연결 경로 {mount}가 없거나 폴더 표시 불일치라서 이어서 진행 요청을 보내지 않습니다",
             "mount_dir": mount,
             "conv_id": cid,
             "conv_found": True,
@@ -509,7 +509,7 @@ if cmd == "rename-conv":
         print(json.dumps({
             "ok": False,
             "code": 14,
-            "error": "侧边栏会话菜单未找到「重命名/Rename」菜单项，已取消不盲点",
+            "error": "사이드바 대화 메뉴에 「Rename」 항목이 없어, 아무거나 누르지 않고 취소했습니다",
             "conv_id": cid,
             "conv_found": True,
             "renamed": False,
@@ -537,7 +537,7 @@ if cmd == "read-model":
         "code": 0,
         "model_readable": readable,
         "model_tier": tier,
-        "message": "readable" if readable else "Gemini.app 当前 AX 树未暴露模型/思考档位控件，读不到",
+        "message": "readable" if readable else "AX 트리에 모델/생각 단계 표시가 없어 읽을 수 없습니다",
     }, ensure_ascii=False))
     sys.exit(0)
 
@@ -865,9 +865,9 @@ function run(argv) {
         rec = logs[0]
         self.assertEqual(rec["mount_dir"], str(self.parent_a))
         self.assertIn("work/1210/sandbox1/.gemini-task/", rec["prompt"])
-        self.assertIn("项目工作目录是 work/1210/sandbox1", rec["prompt"])
+        self.assertIn("프로젝트 작업 폴더는 work/1210/sandbox1", rec["prompt"])
         self.assertFalse(rec["allow_open_panel"])
-        self.assertIn("占用前台 0.00s", p.stderr)
+        self.assertIn("앞 화면 사용 0.00초", p.stderr)
 
     def test_exact_mount_keeps_short_prompt(self):
         """精确目录已连接时保持原短开场词格式。"""
@@ -879,7 +879,7 @@ function run(argv) {
         self.assertEqual(p.returncode, 0, (p.stdout, p.stderr))
         logs = self._read_logs()
         self.assertEqual(len(logs), 1)
-        self.assertTrue(logs[0]["prompt"].startswith("读 .gemini-task/"))
+        self.assertTrue(logs[0]["prompt"].startswith(".gemini-task/"))
 
     def test_unconnected_dir_fails_fast_without_touching_ui(self):
         """未命中任何已连接父目录且未传 --allow-open-panel 时直接退 13，不调用 dispatch。"""
@@ -956,7 +956,7 @@ function run(argv) {
             env=env, capture_output=True, text=True,
         )
         self.assertEqual(p.returncode, 0, (p.stdout, p.stderr))
-        self.assertIn("已后台跳过备份上限提示", p.stderr)
+        self.assertIn("백업 한도 안내는 뒤에서 건너뜀", p.stderr)
         state_files = list((self.state_dir / "tasks").glob("*.json"))
         self.assertEqual(len(state_files), 1)
         st = json.loads(state_files[0].read_text(encoding="utf-8"))
@@ -979,7 +979,7 @@ function run(argv) {
             env=env, capture_output=True, text=True,
         )
         self.assertEqual(p.returncode, 0, (p.stdout, p.stderr))
-        self.assertIn("等待期间检测到备份上限提示", p.stderr)
+        self.assertIn("기다리는 중 백업 한도 안내가 떠서", p.stderr)
         logs = self._read_logs()
         dismiss_calls = [r for r in logs if r["cmd"] == "dismiss-backup-prompt"]
         self.assertGreaterEqual(len(dismiss_calls), 2, f"应至少巡检 2 次 dismiss-backup-prompt: {logs}")
@@ -1209,8 +1209,8 @@ function run(argv) {
             env=env_base, capture_output=True, text=True,
         )
         self.assertEqual(p1.returncode, 0, (p1.stdout, p1.stderr))
-        self.assertIn("模式=new_menu", p1.stderr)
-        self.assertIn("桌面恢复=True", p1.stderr)
+        self.assertIn("방식=new_menu", p1.stderr)
+        self.assertIn("화면 복구=True", p1.stderr)
         pool1 = json.loads(pool_file.read_text(encoding="utf-8"))
         self.assertIn("sidebar.conversation.c_new001", pool1["conversations"])
         e1 = pool1["conversations"]["sidebar.conversation.c_new001"]
@@ -1225,7 +1225,7 @@ function run(argv) {
             env=env_base, capture_output=True, text=True,
         )
         self.assertEqual(p2.returncode, 0, (p2.stdout, p2.stderr))
-        self.assertIn("模式=reuse", p2.stderr)
+        self.assertIn("방식=reuse", p2.stderr)
         pool2 = json.loads(pool_file.read_text(encoding="utf-8"))
         self.assertEqual(pool2["conversations"]["sidebar.conversation.c_new001"]["turns"], 2)
 
@@ -1405,7 +1405,7 @@ function run(argv) {
         self.assertEqual(len(cont_calls), 1, f"应只续跑 1 次: {logs}")
         self.assertEqual(cont_calls[0]["conv_id"], "sidebar.conversation.c_cont001")
         self.assertEqual(cont_calls[0]["mount_dir"], str(self.parent_a))
-        self.assertIn("继续按", cont_calls[0]["prompt"])
+        self.assertIn("남은 항목을 이어서", cont_calls[0]["prompt"])
         self.assertIn("brief.md", cont_calls[0]["prompt"])
         self.assertIn("result.md", cont_calls[0]["prompt"])
         self.assertIn("DONE", cont_calls[0]["prompt"])
@@ -1668,7 +1668,7 @@ function run(argv) {
                             "--timeout", "0.1", "--poll", "0.2"], env=env,
                            capture_output=True, text=True)
         self.assertEqual(p.returncode, 0, (p.stdout, p.stderr))
-        self.assertIn(f"会话 {cid} 已允许工具 Start Process", p.stderr)
+        self.assertIn(f"대화 {cid}에서 도구 Start Process 사용을 허용했습니다", p.stderr)
         calls = [item for item in self._read_logs() if item["cmd"] == "conv-status"]
         self.assertTrue(calls[0]["tool_allowed"], calls)
         self.assertFalse(calls[1]["tool_allowed"], calls)
@@ -1723,7 +1723,7 @@ function run(argv) {
             text=True,
         )
         self.assertEqual(proc.returncode, 17, (proc.stdout, proc.stderr))
-        self.assertIn(f"Gemini App 对话在等人确认(需要注意),会话 {conv_id}", proc.stderr)
+        self.assertIn(f"Gemini 앱 대화가 사람의 확인을 기다리고 있습니다(주의 필요). 대화 {conv_id}", proc.stderr)
 
         events = self._read_logs()
         status_events = [e for e in events if e.get("cmd") == "conv-status"]
@@ -2031,7 +2031,7 @@ function run(argv) {
         self.assertNotEqual(proc.returncode, 0, (proc.stdout, proc.stderr))
         st = json.loads(next((self.state_dir / "tasks").glob("*.json")).read_text(encoding="utf-8"))
         self.assertEqual(st.get("redispatch_count", 0), 0)
-        self.assertIn("可能已在会话", proc.stderr)
+        self.assertIn("이미 보내졌을 수 있어", proc.stderr)
 
     def test_dispatch_maybe_sent_does_not_redispatch_new_conv(self):
         """首次派发发送后未确认但可能已发出（MAYBE_SENT）⇒ 不改开新对话重派，直接以 14 交回，避免同一任务进两个对话。"""
@@ -2078,7 +2078,7 @@ function run(argv) {
         cont_calls = [r for r in logs if r["cmd"] == "continue-conv"]
         self.assertEqual(len(cont_calls), 1, logs)
         self.assertEqual(cont_calls[0]["conv_id"], cid)
-        self.assertIn("【追问】", cont_calls[0]["prompt"])
+        self.assertIn("[추가 요청]", cont_calls[0]["prompt"])
         self.assertIn("DONE", cont_calls[0]["prompt"])
         st = json.loads(next((self.state_dir / "tasks").glob("*.json")).read_text(encoding="utf-8"))
         self.assertEqual(st.get("dispatch_mode"), "followup")
@@ -2095,13 +2095,13 @@ function run(argv) {
             )
             p1 = subprocess.run([str(CLI_BIN), "conv-health", "--conv-id", cid], env=env, capture_output=True, text=True)
             self.assertEqual(p1.returncode, expect_rc, (status_token, p1.stdout, p1.stderr))
-            self.assertIn("请改用新派", p1.stderr)
+            self.assertIn("새 작업으로 맡기세요", p1.stderr)
             p2 = subprocess.run(
                 [str(CLI_BIN), "--dir", str(self.child_a), "--brief", str(self.brief), "--conv-id", cid, "--timeout", "1", "--poll", "0.2"],
                 env=env, capture_output=True, text=True,
             )
             self.assertEqual(p2.returncode, expect_rc, (status_token, p2.stdout, p2.stderr))
-            self.assertIn("请改用新派", p2.stderr)
+            self.assertIn("새 작업으로 맡기세요", p2.stderr)
 
     def test_steer_file_stops_and_sends_new_instruction(self):
         """中途插话(--steer-file): 先 conv-status 确认在跑，再 stop-conv，再 continue-conv 发「停下手上的,改做:」，原进程收结果。"""
@@ -2139,7 +2139,7 @@ function run(argv) {
         self.assertIn("stop-conv", cmds, logs)
         cont_calls = [r for r in logs if r["cmd"] == "continue-conv"]
         self.assertEqual(len(cont_calls), 1, logs)
-        self.assertIn("停下手上的,改做:", cont_calls[0]["prompt"])
+        self.assertIn("하던 일을 멈추고 아래 내용으로 바꿔서 진행하세요:", cont_calls[0]["prompt"])
         self.assertIn("改写为简短摘要", cont_calls[0]["prompt"])
         st = json.loads(next((self.state_dir / "tasks").glob("*.json")).read_text(encoding="utf-8"))
         self.assertEqual(st.get("steered"), 1, st)
@@ -2477,13 +2477,13 @@ function run(argv) {
             env=env, capture_output=True, text=True,
         )
         self.assertEqual(p.returncode, 0, (p.stdout, p.stderr))
-        self.assertIn("重命名会话", p.stderr)
-        self.assertIn("不影响任务继续", p.stderr)
+        self.assertIn("이름을", p.stderr)
+        self.assertIn("작업은 계속됩니다", p.stderr)
         result_path = Path(p.stdout.strip())
         self.assertTrue(result_path.is_file())
         st = json.loads(next((self.state_dir / "tasks").glob("*.json")).read_text(encoding="utf-8"))
         self.assertFalse(st.get("rename_ok"), st)
-        self.assertIn("重命名", st.get("rename_error", ""))
+        self.assertIn("Rename", st.get("rename_error", ""))
 
     def test_reserved_conv_excluded_for_new_dispatch_after_done(self):
         """件结束后对话进入 reserved_until 保留期，期间 pool-free 不可用、新件不复用它而改开新对话。"""
@@ -2524,7 +2524,7 @@ function run(argv) {
         self.assertEqual(len(dispatches), 2, dispatches)
         self.assertNotIn(cid, dispatches[1]["preferred_convs"])
         self.assertIn(cid, dispatches[1]["excluded_convs"])
-        self.assertIn("模式=new_menu", p2.stderr)
+        self.assertIn("방식=new_menu", p2.stderr)
 
     def test_followup_allowed_during_reserve_and_extends_reserved_until(self):
         """reserved 期内原主人 followup(--conv-id) 可正常使用，完成后顺延 reserved_until。"""
@@ -2603,7 +2603,7 @@ function run(argv) {
         dispatches = [r for r in self._read_logs() if r["cmd"] == "dispatch"]
         self.assertEqual(len(dispatches), 1, dispatches)
         self.assertEqual(dispatches[0]["preferred_convs"], [cid])
-        self.assertIn("模式=reuse", p.stderr)
+        self.assertIn("방식=reuse", p.stderr)
 
     def test_rename_conv_subcommand_cli_and_native_arg_validation(self):
         """gemini-app-run rename-conv 子命令透传 helper（含失败透传），且原生 gemini-ax-helper 缺参安全拒绝。"""
@@ -2939,7 +2939,7 @@ function run(argv) {
             mod.record_helper_metric("conv-status", dur, ok=True, timeout=False, code=0)
         slow, reason, details = mod.evaluate_app_slow()
         self.assertTrue(slow)
-        self.assertIn("conv-status 中位数", reason)
+        self.assertIn("conv-status 5회 중앙값", reason)
         self.assertEqual(details["reason_type"], "conv_status_slow")
 
         # 4) 连续 2 次 dispatch 超时 -> 命中（1 次不命中）
@@ -2950,7 +2950,7 @@ function run(argv) {
         mod.record_helper_metric("dispatch", 150.0, ok=False, timeout=True, code=13)
         slow_dp, reason_dp, details_dp = mod.evaluate_app_slow()
         self.assertTrue(slow_dp)
-        self.assertIn("dispatch 超时", reason_dp)
+        self.assertIn("연속 시간 초과", reason_dp)
         self.assertEqual(details_dp["reason_type"], "dispatch_timeout_streak")
 
         # 5) 滚动文件超过上限后自动截断
@@ -3034,7 +3034,7 @@ function run(argv) {
             }
             restarted_idle, info_idle = mod.maybe_auto_restart_gemini_app_locked(idle_pool)
             self.assertTrue(restarted_idle)
-            self.assertIn("主动预防", info_idle.get("reason", ""))
+            self.assertIn("예방 조치", info_idle.get("reason", ""))
             self.assertEqual(len(restart_calls), 1)
         finally:
             if old_env is None:
@@ -3129,8 +3129,8 @@ function run(argv) {
         d_empty = json.loads(r_empty.stdout.strip())
         self.assertEqual(r_empty.returncode, 13)
         self.assertEqual(d_empty["folder_mode"], "menu_empty")
-        self.assertIn("菜单为空", d_empty["error"])
-        self.assertIn("唤醒", d_empty["error"])
+        self.assertIn("폴더 메뉴가 비어 있습니다", d_empty["error"])
+        self.assertIn("깨어나지", d_empty["error"])
 
         r_mis = subprocess.run(
             [str(HELPER_BIN), "self-test-folder-menu-error", "--dir", str(self.child_a), "--authorized", str(self.parent_a), "--menu", str(self.unconnected)],
@@ -3138,7 +3138,7 @@ function run(argv) {
         )
         d_mis = json.loads(r_mis.stdout.strip())
         self.assertEqual(d_mis["folder_mode"], "menu_mismatch")
-        self.assertIn("未出现匹配项", d_mis["error"])
+        self.assertIn("맞는 항목이 없습니다", d_mis["error"])
 
         r_unconn = subprocess.run(
             [str(HELPER_BIN), "self-test-folder-menu-error", "--dir", str(self.unconnected), "--authorized", str(self.parent_a), "--menu", str(self.parent_a)],
@@ -3146,7 +3146,7 @@ function run(argv) {
         )
         d_unconn = json.loads(r_unconn.stdout.strip())
         self.assertEqual(d_unconn["folder_mode"], "unconnected")
-        self.assertIn("不在任何已连接父目录内", d_unconn["error"])
+        self.assertIn("연결된 상위 폴더 안에 없습니다", d_unconn["error"])
 
     def test_restart_resumes_busy_conversations(self):
         """重启后对池里状态为 busy 的会话逐个触发已有的续跑逻辑。"""
@@ -3206,7 +3206,7 @@ function run(argv) {
             restart_events = [e for e in events if e.get("kind") == "app_restart"]
             self.assertTrue(restart_events, events)
             text = restart_events[-1].get("text", "")
-            self.assertIn("conv-status 中位数 25.0s", text)
+            self.assertIn("conv-status 중앙값 25.0초", text)
             self.assertIn("3.1s", text)
         finally:
             if old_restart_env is None:
@@ -3401,7 +3401,7 @@ function run(argv) {
                             "--timeout", "0.2", "--poll", "0.2"], env=env,
                            capture_output=True, text=True)
         self.assertEqual(p.returncode, 0, (p.stdout, p.stderr))
-        self.assertIn("判停前复核会话", p.stderr)
+        self.assertIn("멈춤으로 판정하기 전에 확인해 보니", p.stderr)
     def test_click_stop_called_on_sigterm_and_timeout(self):
         """项 3（真停）：超时与 SIGTERM 先调 click-stop 停掉对话再释放租约；旧版 helper 不支持 click-stop 时自动回退 stop-conv。"""
         cid = "sidebar.conversation.c_stop001"
@@ -3509,13 +3509,61 @@ function run(argv) {
         self.assertEqual(p.returncode, 0, (p.stdout, p.stderr))
         cont_logs = [r for r in self._read_logs() if r["cmd"] == "continue-conv"]
         self.assertEqual(len(cont_logs), 1, self._read_logs())
-        self.assertIn("交回自检未过·第 1/2 轮追问", cont_logs[0]["prompt"])
+        self.assertIn("제출 전 검사에서 빠진 것 발견 · 1/2번째 보완 요청", cont_logs[0]["prompt"])
         self.assertIn("report.txt", cont_logs[0]["prompt"])
         st = json.loads(next((self.state_dir / "tasks").glob("*.json")).read_text(encoding="utf-8"))
         self.assertEqual(st.get("quality_followups"), 1, st)
         self.assertFalse(st.get("quality_downgraded", False), st)
         res_text = Path(p.stdout.strip()).read_text(encoding="utf-8")
         self.assertTrue(res_text.startswith("状态: ok"), res_text)
+
+    def test_korean_prompts_keep_markers_and_have_no_chinese(self):
+        """Gemini에 보내는 문장에 한자가 없고, 대화 칸 확인에 쓰는 경로 표시가 그대로 남는지 확인."""
+        mod = self._load_cli_module(self.state_dir)
+        root, child = os.path.realpath(self.parent_a), os.path.realpath(self.child_a)
+        for mount in (root, child):
+            prompts = {
+                "new": mod.build_prompt(self.child_a, mount, "T1"),
+                "continue": mod.build_continue_prompt(self.child_a, mount, "T1"),
+                "followup": mod.build_followup_prompt(self.child_a, mount, "T1"),
+                "steer": mod.build_steer_prompt(self.child_a, mount, "T1", "stop and summarize"),
+                "quality": mod.build_quality_followup_prompt(self.child_a, mount, "T1", ["x"], 1),
+            }
+            for name, text in prompts.items():
+                self.assertIsNone(re.search(r"[\u4e00-\u9fff]", text), (name, text))
+                self.assertIn(".gemini-task/T1/", text, name)
+                self.assertIn("DONE", text, name)
+            for name in ("new", "followup"):
+                self.assertIn(f"{child})", prompts[name], name)
+        swift = HELPER_SRC.read_text(encoding="utf-8")
+        init = re.search(r'let initPrompt = "(.*)"', swift).group(1)
+        self.assertIsNone(re.search(r"[\u4e00-\u9fff]", init), init)
+        self.assertTrue(init.startswith("[gapp-pool]") and "mount=\\(bestRoot))" in init, init)
+        self.assertIn('"프로젝트 작업 폴더는 "', swift)
+        # 대화 목록을 못 읽은 경우를 실행기가 찾는 문구와 Swift 쪽 문구가 같아야 한다.
+        for phrase in ("읽지 못했습니다", "대화 섞임 방지로 막음", "폴더 표시 불일치"):
+            self.assertIn(phrase, swift)
+
+    def test_quality_check_accepts_korean_brief_and_result(self):
+        """한국어 작업 지시서와 결과로도 제출 전 검사가 자동으로 켜지고 같은 기준으로 판정되는지 확인."""
+        mod = self._load_cli_module(self.state_dir)
+        brief, result = self.root / "brief_ko.md", self.root / "result_ko.md"
+        brief.write_text("[설계] 시험\n상태: ok|partial|blocked\n\n## 완료 기준\n- `report_ko.txt` 만들기\n- 테스트 모두 통과\n", encoding="utf-8")
+        result.write_text(
+            "상태: ok\n**결과**\n끝\n**변경**\n파일 추가\n**검증**\n실행함\n**못 끝낸 일**\n없음\n**이어받을 일**\n없음\nDONE\n",
+            encoding="utf-8",
+        )
+        self.assertTrue(mod._should_enable_quality_gate(type("A", (), {"quality_gate": False})(), brief))
+        ok, issues = mod.check_result_quality(result, brief, self.child_a)
+        self.assertFalse(ok)
+        self.assertEqual(len(issues), 2, issues)
+        (self.child_a / "report_ko.txt").write_text("x", encoding="utf-8")
+        result.write_text(result.read_text(encoding="utf-8").replace("실행함", "10개 통과"), encoding="utf-8")
+        self.assertEqual(mod.check_result_quality(result, brief, self.child_a), (True, []))
+        result.write_text("상태: ok\n결과만 적음\nDONE\n", encoding="utf-8")
+        ok, issues = mod.check_result_quality(result, brief, self.child_a)
+        self.assertFalse(ok)
+        self.assertIn("이어받을 일", issues[0])
 
     def test_quality_gate_downgrades_to_partial_after_two_followups(self):
         """项 5b（交回自检 2 轮仍不合格降级 partial）：追问满 2 轮仍缺段时自动改首行为 状态: partial 并交回主线。"""
@@ -3542,8 +3590,8 @@ function run(argv) {
         self.assertEqual(st.get("quality_followups"), 2, st)
         self.assertTrue(st.get("quality_downgraded"), st)
         res_text = Path(p.stdout.strip()).read_text(encoding="utf-8")
-        self.assertTrue(res_text.startswith("状态: partial"), res_text)
-        self.assertIn("[自动自检降级]", res_text)
+        self.assertTrue(res_text.startswith("상태: partial"), res_text)
+        self.assertIn("[자동 검사로 partial 처리]", res_text)
 
     def test_model_tier_heavy_marker_and_unreadable_ax(self):
         """项 6（模型档位识别与 AX 不可读明确上报）：首行含 [重]/[方案] 记 requested_model_tier=strongest 并调 read-model，读不到明确标 model_readable=False。"""
@@ -3555,7 +3603,7 @@ function run(argv) {
             env=env, capture_output=True, text=True,
         )
         self.assertEqual(p.returncode, 0, (p.stdout, p.stderr))
-        self.assertIn("模型档位 AX 不可读", p.stderr)
+        self.assertIn("모델 단계를 읽을 수 없습니다", p.stderr)
         read_logs = [r for r in self._read_logs() if r["cmd"] == "read-model"]
         self.assertEqual(len(read_logs), 1, self._read_logs())
         st = json.loads(next((self.state_dir / "tasks").glob("*.json")).read_text(encoding="utf-8"))
@@ -3678,7 +3726,7 @@ function run(argv) {
         self.assertEqual(p.returncode, 13, (p.stdout, p.stderr))
         dispatches = [r for r in self._read_logs() if r["cmd"] == "dispatch"]
         self.assertEqual(len(dispatches), 3, f"首轮 1 次 + 最多重试 2 次 = 3 次：{dispatches}")
-        self.assertIn("已停止重试", p.stderr)
+        self.assertIn("재시도를 멈췄습니다", p.stderr)
 
     def test_pool_all_busy_aborts_when_gemini_app_manually_closed(self):
         """Issue #10: 重试期间检测到 Gemini.app 被手动关闭，立即退出 13，不再强行拉起客户端。"""
@@ -3701,7 +3749,7 @@ function run(argv) {
         self.assertEqual(p.returncode, 13, (p.stdout, p.stderr))
         dispatches = [r for r in self._read_logs() if r["cmd"] == "dispatch"]
         self.assertEqual(len(dispatches), 1, f"手动关闭后不应再发起第 2 次派发：{dispatches}")
-        self.assertIn("已被手动关闭", p.stderr)
+        self.assertIn("사용자가 직접 끈 것으로 보여", p.stderr)
 
     def test_invalid_convs_marked_dirty_in_pool_and_excluded(self):
         """Issue #10: ax_helper 返回 invalid_convs 时立即在 conv_pool.json 标脏并快速退出 13。"""
@@ -3770,7 +3818,7 @@ function run(argv) {
             with redirect_stdout(buf):
                 rc = mod.cmd_check(None)
             self.assertEqual(rc, 0)
-            self.assertIn("已锁屏", buf.getvalue())
+            self.assertIn("화면 상태: 잠김", buf.getvalue())
 
             mod.run_helper_json = lambda _args: (0, {
                 "ok": True,
@@ -3784,7 +3832,7 @@ function run(argv) {
             with redirect_stdout(buf2):
                 rc2 = mod.cmd_check(None)
             self.assertEqual(rc2, 0)
-            self.assertIn("显示器息屏", buf2.getvalue())
+            self.assertIn("디스플레이 꺼짐", buf2.getvalue())
         finally:
             mod.run_helper_json = orig
 

@@ -72,8 +72,8 @@ BRIDGE_TOOLS: list[dict[str, Any]] = [
     {
         "name": "colab_headless_status",
         "description": (
-            "无头 GPU 模式自检：查看官方 google-colab-cli 安装状态、当前登录账号（colab whoami）、"
-            "活跃云端会话（colab sessions）以及算力单元余额（colab usage），无需打开浏览器。"
+            "화면 없는 GPU 모드 점검: 공식 google-colab-cli 설치 상태, 로그인한 계정(colab whoami), "
+            "실행 중인 클라우드 세션(colab sessions), 남은 컴퓨팅 단위(colab usage)를 봅니다. 브라우저를 열지 않습니다."
         ),
         "inputSchema": {
             "type": "object",
@@ -81,7 +81,7 @@ BRIDGE_TOOLS: list[dict[str, Any]] = [
                 "auth": {
                     "type": "string",
                     "enum": ["oauth2", "adc"],
-                    "description": "可选：鉴权方式（默认读 GEMINIDOCK_COLAB_AUTH 或 oauth2）",
+                    "description": "선택: 인증 방식(기본은 GEMINIDOCK_COLAB_AUTH 값 또는 oauth2)",
                 },
             },
         },
@@ -89,63 +89,63 @@ BRIDGE_TOOLS: list[dict[str, Any]] = [
     {
         "name": "colab_gpu_run",
         "description": (
-            "无头一次性云端算力执行（封装官方 colab run）：自动申请指定 CPU/GPU/TPU 运行时，"
-            "执行传入的 Python 代码或本地脚本，返回 stdout/stderr 后自动释放 VM（防算力单元泄漏）。"
-            "适合训练评测、批量 OCR/ASR、数据分析等独立任务。"
+            "화면 없이 클라우드에서 한 번 실행합니다(공식 colab run 사용). 지정한 CPU/GPU/TPU 런타임을 자동으로 받아 "
+            "넘겨받은 Python 코드나 이 Mac의 스크립트를 실행하고, stdout/stderr를 돌려준 뒤 VM을 자동으로 반납합니다(컴퓨팅 단위 낭비 방지). "
+            "학습·평가, 대량 OCR/ASR, 데이터 분석처럼 따로 떨어진 작업에 알맞습니다."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "code": {
                     "type": "string",
-                    "description": "要执行的 Python 代码正文（与 script_path 二选一）",
+                    "description": "실행할 Python 코드 본문(script_path와 둘 중 하나만)",
                 },
                 "script_path": {
                     "type": "string",
-                    "description": "本机 Python 脚本绝对路径（与 code 二选一）",
+                    "description": "이 Mac에 있는 Python 스크립트의 절대 경로(code와 둘 중 하나만)",
                 },
                 "gpu": {
                     "type": "string",
                     "enum": ["T4", "L4", "G4", "A100", "H100"],
-                    "description": "可选：GPU 型号（不传且不传 tpu 则使用 CPU；可用型号取决于 Colab 账号档位）",
+                    "description": "선택: GPU 종류(gpu와 tpu를 모두 빼면 CPU 사용. 쓸 수 있는 종류는 Colab 계정 등급에 따라 다름)",
                 },
                 "tpu": {
                     "type": "string",
                     "enum": ["V5E1", "V6E1"],
-                    "description": "可选：TPU 型号（与 gpu 互斥）",
+                    "description": "선택: TPU 종류(gpu와 함께 쓸 수 없음)",
                 },
                 "high_mem": {
                     "type": "boolean",
-                    "description": "是否请求高内存机型（仅 Colab Pro/Pro+ 支持），默认 false",
+                    "description": "메모리가 큰 사양을 요청할지 여부(Colab Pro/Pro+만 가능), 기본 false",
                     "default": False,
                 },
                 "keep": {
                     "type": "boolean",
-                    "description": "执行完毕后是否保留 VM 不销毁（默认 false 自动释放；若为 true 建议同时指定 session）",
+                    "description": "실행이 끝난 뒤 VM을 남겨 둘지 여부(기본 false면 자동 반납. true면 session도 함께 정하는 것을 권장)",
                     "default": False,
                 },
                 "session": {
                     "type": "string",
-                    "description": "可选：会话名称（配合 keep=true 方便后续用 colab_session_exec 复用）",
+                    "description": "선택: 세션 이름(keep=true와 함께 쓰면 나중에 colab_session_exec로 다시 쓰기 쉬움)",
                 },
                 "script_args": {
                     "type": "array",
                     "items": {"type": "string"},
-                    "description": "可选：传给脚本的命令行参数列表",
+                    "description": "선택: 스크립트에 넘길 명령줄 인자 목록",
                 },
                 "env": {
                     "type": "object",
-                    "description": "可选：注入到远端内核的环境变量键值对（KEY: VALUE）",
+                    "description": "선택: 원격 커널에 넣을 환경 변수(KEY: VALUE)",
                 },
                 "timeout_sec": {
                     "type": "integer",
-                    "description": "总超时秒数（默认 600，范围 15-3600）",
+                    "description": "전체 제한 시간(초)(기본 600, 범위 15-3600)",
                     "default": 600,
                 },
                 "auth": {
                     "type": "string",
                     "enum": ["oauth2", "adc"],
-                    "description": "可选：鉴权方式（oauth2 或 adc）",
+                    "description": "선택: 인증 방식(oauth2 또는 adc)",
                 },
             },
         },
@@ -153,40 +153,40 @@ BRIDGE_TOOLS: list[dict[str, Any]] = [
     {
         "name": "colab_session_new",
         "description": (
-            "无头创建一个命名持久 Colab 运行时（封装 colab new -s <session>），"
-            "跨多次 colab_session_exec 保留 Python 导入、变量与 GPU 显存状态。用完请务必调用 colab_session_stop 释放。"
+            "화면 없이 이름 있는 Colab 런타임을 만들어 유지합니다(colab new -s <session> 사용). "
+            "여러 번의 colab_session_exec 사이에 Python import, 변수, GPU 메모리 상태가 그대로 남습니다. 다 쓰면 반드시 colab_session_stop으로 반납하세요."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "session": {
                     "type": "string",
-                    "description": "会话名称（必填，例如 gpu1，便于后续复用与销毁）",
+                    "description": "세션 이름(필수. 예: gpu1. 나중에 다시 쓰거나 없앨 때 사용)",
                 },
                 "gpu": {
                     "type": "string",
                     "enum": ["T4", "L4", "G4", "A100", "H100"],
-                    "description": "可选：GPU 型号（不传且不传 tpu 则创建 CPU 会话）",
+                    "description": "선택: GPU 종류(gpu와 tpu를 모두 빼면 CPU 세션을 만듦)",
                 },
                 "tpu": {
                     "type": "string",
                     "enum": ["V5E1", "V6E1"],
-                    "description": "可选：TPU 型号（与 gpu 互斥）",
+                    "description": "선택: TPU 종류(gpu와 함께 쓸 수 없음)",
                 },
                 "high_mem": {
                     "type": "boolean",
-                    "description": "是否请求高内存机型（需 Colab Pro/Pro+），默认 false",
+                    "description": "메모리가 큰 사양을 요청할지 여부(Colab Pro/Pro+ 필요), 기본 false",
                     "default": False,
                 },
                 "timeout_sec": {
                     "type": "integer",
-                    "description": "创建会话超时秒数（默认 180，范围 15-600）",
+                    "description": "세션 만들기 제한 시간(초)(기본 180, 범위 15-600)",
                     "default": 180,
                 },
                 "auth": {
                     "type": "string",
                     "enum": ["oauth2", "adc"],
-                    "description": "可选：鉴权方式（oauth2 或 adc）",
+                    "description": "선택: 인증 방식(oauth2 또는 adc)",
                 },
             },
             "required": ["session"],
@@ -195,41 +195,41 @@ BRIDGE_TOOLS: list[dict[str, Any]] = [
     {
         "name": "colab_session_exec",
         "description": (
-            "在已有无头持久 Colab 会话中执行 Python 代码或本地 .py/.ipynb 文件（封装 colab exec），"
-            "复用同一内核状态（无需重复导入模型/权重）。"
+            "이미 만든 Colab 세션에서 Python 코드나 이 Mac의 .py/.ipynb 파일을 실행합니다(colab exec 사용). "
+            "같은 커널 상태를 이어 쓰므로 모델이나 가중치를 다시 불러올 필요가 없습니다."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "session": {
                     "type": "string",
-                    "description": "目标会话名称（由 colab_session_new 创建）",
+                    "description": "대상 세션 이름(colab_session_new로 만든 것)",
                 },
                 "code": {
                     "type": "string",
-                    "description": "通过 stdin 执行的 Python / IPython 代码（与 file_path 二选一）",
+                    "description": "stdin으로 실행할 Python / IPython 코드(file_path와 둘 중 하나만)",
                 },
                 "file_path": {
                     "type": "string",
-                    "description": "本机 .py 或 .ipynb 文件路径（直接读取发往远端执行，与 code 二选一）",
+                    "description": "이 Mac에 있는 .py 또는 .ipynb 파일 경로(읽어서 원격으로 보내 실행. code와 둘 중 하나만)",
                 },
                 "output_image": {
                     "type": "string",
-                    "description": "可选：将远端生成的图像/图表保存到本机的路径",
+                    "description": "선택: 원격에서 만든 이미지나 그래프를 이 Mac에 저장할 경로",
                 },
                 "env": {
                     "type": "object",
-                    "description": "可选：注入到远端内核的环境变量键值对",
+                    "description": "선택: 원격 커널에 넣을 환경 변수",
                 },
                 "timeout_sec": {
                     "type": "integer",
-                    "description": "执行超时秒数（默认 600，范围 15-3600）",
+                    "description": "실행 제한 시간(초)(기본 600, 범위 15-3600)",
                     "default": 600,
                 },
                 "auth": {
                     "type": "string",
                     "enum": ["oauth2", "adc"],
-                    "description": "可选：鉴权方式（oauth2 或 adc）",
+                    "description": "선택: 인증 방식(oauth2 또는 adc)",
                 },
             },
             "required": ["session"],
@@ -237,23 +237,23 @@ BRIDGE_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "colab_session_stop",
-        "description": "停止并释放指定无头 Colab 会话（或传 all=true 停止全部活跃会话），避免持续占用算力单元。",
+        "description": "지정한 Colab 세션을 멈추고 반납합니다(all=true면 실행 중인 세션을 모두 멈춤). 컴퓨팅 단위가 계속 쓰이는 것을 막습니다.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "session": {
                     "type": "string",
-                    "description": "要停止的会话名称（当 all=false 时必填）",
+                    "description": "멈출 세션 이름(all=false일 때 필수)",
                 },
                 "all": {
                     "type": "boolean",
-                    "description": "是否停止全部活跃会话（对应 colab stop --all），默认 false",
+                    "description": "실행 중인 세션을 모두 멈출지 여부(colab stop --all에 해당), 기본 false",
                     "default": False,
                 },
                 "auth": {
                     "type": "string",
                     "enum": ["oauth2", "adc"],
-                    "description": "可选：鉴权方式（oauth2 或 adc）",
+                    "description": "선택: 인증 방식(oauth2 또는 adc)",
                 },
             },
         },
@@ -261,43 +261,43 @@ BRIDGE_TOOLS: list[dict[str, Any]] = [
     {
         "name": "colab_file_op",
         "description": (
-            "无头 Colab 会话远端文件与依赖操作：支持 ls（列文件）、upload（上传本地文件）、"
-            "download（下载远端产物）、rm（删除远端文件）及 install（远端 uv/pip 装包）。"
+            "Colab 세션의 원격 파일과 패키지를 다룹니다: ls(파일 목록), upload(이 Mac의 파일 올리기), "
+            "download(원격 결과물 내려받기), rm(원격 파일 삭제), install(원격에서 uv/pip로 패키지 설치)."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "session": {
                     "type": "string",
-                    "description": "目标会话名称",
+                    "description": "대상 세션 이름",
                 },
                 "action": {
                     "type": "string",
                     "enum": ["ls", "upload", "download", "rm", "install"],
-                    "description": "操作类型：ls | upload | download | rm | install",
+                    "description": "작업 종류: ls | upload | download | rm | install",
                 },
                 "local_path": {
                     "type": "string",
-                    "description": "本机文件路径（upload / download 时必填）",
+                    "description": "이 Mac의 파일 경로(upload / download일 때 필수)",
                 },
                 "remote_path": {
                     "type": "string",
-                    "description": "远端路径（ls 默认 /content；upload / download / rm 时必填）",
+                    "description": "원격 경로(ls는 기본 /content. upload / download / rm일 때 필수)",
                 },
                 "packages": {
                     "type": "array",
                     "items": {"type": "string"},
-                    "description": "要安装的 Python 包列表（action=install 时必填，如 ['torch', 'transformers']）",
+                    "description": "설치할 Python 패키지 목록(action=install일 때 필수. 예: ['torch', 'transformers'])",
                 },
                 "timeout_sec": {
                     "type": "integer",
-                    "description": "超时秒数（默认 300，范围 15-1800）",
+                    "description": "제한 시간(초)(기본 300, 범위 15-1800)",
                     "default": 300,
                 },
                 "auth": {
                     "type": "string",
                     "enum": ["oauth2", "adc"],
-                    "description": "可选：鉴权方式（oauth2 或 adc）",
+                    "description": "선택: 인증 방식(oauth2 또는 adc)",
                 },
             },
             "required": ["session", "action"],
@@ -306,16 +306,16 @@ BRIDGE_TOOLS: list[dict[str, Any]] = [
     {
         "name": "colab_connect",
         "description": (
-            "[浏览器模式] 打开并连接浏览器中的 Google Colab 会话（底层调用官方 colab-mcp 的 "
-            "open_colab_browser_connection），等待用户在浏览器中确认授权后，自动拉取并返回所有已解锁的 "
-            "Colab Notebook 工具及其参数 Schema。日常跑脚本优先用无头工具 colab_gpu_run / colab_session_*。"
+            "[브라우저 모드] 브라우저의 Google Colab 세션을 열고 연결합니다(공식 colab-mcp의 "
+            "open_colab_browser_connection 사용). 사용자가 브라우저에서 연결을 허용하면, 쓸 수 있게 된 "
+            "Colab Notebook 도구와 인자 Schema를 모두 가져와 돌려줍니다. 평소 스크립트 실행은 화면 없는 도구 colab_gpu_run / colab_session_*를 먼저 쓰세요."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "timeout_sec": {
                     "type": "integer",
-                    "description": "等待浏览器确认连接的超时秒数（默认 75，范围 15-180）",
+                    "description": "브라우저에서 연결을 허용할 때까지 기다릴 시간(초)(기본 75, 범위 15-180)",
                     "default": 75,
                 },
             },
@@ -323,7 +323,7 @@ BRIDGE_TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "colab_status",
-        "description": "[浏览器模式] 查看官方 colab-mcp 子进程状态、浏览器 Colab 会话是否已连接，以及当前已解锁的工具名称列表。",
+        "description": "[브라우저 모드] 공식 colab-mcp 하위 프로세스 상태, 브라우저 Colab 세션 연결 여부, 지금 쓸 수 있는 도구 이름 목록을 봅니다.",
         "inputSchema": {
             "type": "object",
             "properties": {},
@@ -332,8 +332,8 @@ BRIDGE_TOOLS: list[dict[str, Any]] = [
     {
         "name": "colab_list_tools",
         "description": (
-            "[浏览器模式] 实时查询官方 colab-mcp 当前可用的全部上游工具及其完整参数 Schema"
-            "（当宿主客户端不支持 notifications/tools/list_changed 自动刷新工具列表时使用）。"
+            "[브라우저 모드] 공식 colab-mcp에서 지금 쓸 수 있는 도구와 전체 인자 Schema를 바로 조회합니다"
+            "(쓰고 있는 클라이언트가 notifications/tools/list_changed로 도구 목록을 자동 갱신하지 못할 때 사용)."
         ),
         "inputSchema": {
             "type": "object",
@@ -343,23 +343,23 @@ BRIDGE_TOOLS: list[dict[str, Any]] = [
     {
         "name": "colab_call_tool",
         "description": (
-            "[浏览器模式] 调用官方 colab-mcp 已解锁的任意上游 Notebook 工具（例如 add_code_cell、run_code_cell、"
-            "get_cells、update_cell、delete_cell 等）。若尚未连接，请先调用 colab_connect。"
+            "[브라우저 모드] 공식 colab-mcp에서 쓸 수 있게 된 Notebook 도구를 부릅니다(예: add_code_cell, run_code_cell, "
+            "get_cells, update_cell, delete_cell 등). 아직 연결하지 않았다면 먼저 colab_connect를 부르세요."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "name": {
                     "type": "string",
-                    "description": "上游 Colab 工具名（从 colab_connect 或 colab_list_tools 获取）",
+                    "description": "부를 Colab 도구 이름(colab_connect나 colab_list_tools에서 확인)",
                 },
                 "arguments": {
                     "type": "object",
-                    "description": "传给该上游工具的参数对象（默认空对象 {}）",
+                    "description": "그 도구에 넘길 인자 객체(기본은 빈 객체 {})",
                 },
                 "timeout_sec": {
                     "type": "integer",
-                    "description": "单次工具调用超时秒数（默认 300，范围 5-1800）",
+                    "description": "도구 한 번 호출의 제한 시간(초)(기본 300, 범위 5-1800)",
                     "default": 300,
                 },
             },
@@ -463,16 +463,16 @@ def _looks_like_auth_needed(text: str) -> bool:
 def _auth_recovery_hint(auth_mode: str) -> str:
     if auth_mode == "adc":
         return (
-            "尚未检测到有效的 Google ADC 凭据。请在终端运行一次：\n"
+            "쓸 수 있는 Google ADC 인증 정보가 없습니다. 터미널에서 한 번 실행하세요:\n"
             "gcloud auth application-default login "
             "--scopes=openid,https://www.googleapis.com/auth/cloud-platform,"
             "https://www.googleapis.com/auth/userinfo.email,"
             "https://www.googleapis.com/auth/colaboratory"
         )
     return (
-        "尚未完成 Colab 无头 CLI 一次性登录授权。请在终端运行一次 `colab whoami`，"
-        "打开终端打印的 Google 授权链接登录账号并将授权码粘贴回终端；"
-        "Token 写入系统钥匙串后，之后即可永久无头后台运行。"
+        "Colab CLI의 최초 로그인 인증이 아직 끝나지 않았습니다. 터미널에서 `colab whoami`를 한 번 실행하고, "
+        "터미널에 나온 Google 인증 링크를 열어 로그인한 뒤 인증 코드를 터미널에 붙여 넣으세요. "
+        "Token이 시스템 키체인에 저장되면 그다음부터는 화면 없이 뒤에서 실행됩니다."
     )
 
 
@@ -579,12 +579,12 @@ class ColabMCPBridge:
                 if self._proc is proc:
                     self._started = False
             rc = proc.poll()
-            self._fail_all_pending(f"上游 colab-mcp 进程已退出 (exit={rc})")
+            self._fail_all_pending(f"colab-mcp 프로세스가 종료되었습니다(exit={rc})")
 
     def _send_upstream_raw(self, payload: dict[str, Any]) -> None:
         proc = self._proc
         if proc is None or proc.stdin is None or proc.poll() is not None:
-            raise RuntimeError("上游 colab-mcp 未运行")
+            raise RuntimeError("colab-mcp가 실행 중이 아닙니다")
         line = json.dumps(payload, ensure_ascii=False) + "\n"
         with self._upstream_write_lock:
             proc.stdin.write(line)
@@ -606,12 +606,12 @@ class ColabMCPBridge:
         except Exception as exc:
             with self._pending_lock:
                 self._pending.pop(rpc_id, None)
-            raise RuntimeError(f"发送上游请求失败 ({method}): {exc}") from exc
+            raise RuntimeError(f"colab-mcp에 요청을 보내지 못했습니다({method}): {exc}") from exc
 
         if not slot.event.wait(timeout=timeout_sec):
             with self._pending_lock:
                 self._pending.pop(rpc_id, None)
-            raise TimeoutError(f"等待上游 colab-mcp 响应超时（{method}，>{timeout_sec:.0f}s）")
+            raise TimeoutError(f"colab-mcp 응답 대기 시간 초과({method}, {timeout_sec:.0f}초 넘음)")
 
         if slot.error is not None:
             raise RuntimeError(slot.error)
@@ -633,8 +633,8 @@ class ColabMCPBridge:
             exe = self.upstream_cmd[0]
             if "/" in exe and not Path(exe).exists():
                 self._last_start_error = (
-                    f"未找到官方 colab-mcp 可执行文件：{exe}。"
-                    "请先运行 bash setup-colab.sh 完成安装。"
+                    f"공식 colab-mcp 실행 파일이 없습니다: {exe}. "
+                    "먼저 bash setup-colab.sh를 실행해 설치하세요."
                 )
                 return False, self._last_start_error
 
@@ -650,8 +650,8 @@ class ColabMCPBridge:
                 )
             except OSError as exc:
                 self._last_start_error = (
-                    f"启动官方 colab-mcp 失败 ({' '.join(self.upstream_cmd)}): {exc}。"
-                    "请运行 bash setup-colab.sh 重新安装。"
+                    f"공식 colab-mcp 실행 실패({' '.join(self.upstream_cmd)}): {exc}. "
+                    "bash setup-colab.sh를 실행해 다시 설치하세요."
                 )
                 return False, self._last_start_error
 
@@ -671,7 +671,7 @@ class ColabMCPBridge:
                 timeout_sec=timeout_sec,
             )
             if "error" in init_resp:
-                raise RuntimeError(f"上游 initialize 失败: {init_resp['error']}")
+                raise RuntimeError(f"colab-mcp initialize 실패: {init_resp['error']}")
             self._send_upstream_raw({"jsonrpc": "2.0", "method": "notifications/initialized"})
             with self._lifecycle_lock:
                 self._started = True
@@ -683,7 +683,7 @@ class ColabMCPBridge:
             return True, ""
         except Exception as exc:
             tail = " | ".join(list(self._stderr_tail)[-5:])
-            err = f"初始化官方 colab-mcp 失败: {exc}" + (f" (stderr: {tail})" if tail else "")
+            err = f"공식 colab-mcp 초기화 실패: {exc}" + (f" (stderr: {tail})" if tail else "")
             with self._lifecycle_lock:
                 self._last_start_error = err
                 self._cleanup_proc_locked()
@@ -738,11 +738,11 @@ class ColabMCPBridge:
         gpu = str(args.get("gpu") or "").strip().upper()
         tpu = str(args.get("tpu") or "").strip().upper()
         if gpu and tpu:
-            return "", "", "参数 gpu 与 tpu 互斥，不能同时指定。"
+            return "", "", "gpu와 tpu는 함께 쓸 수 없습니다. 하나만 지정하세요."
         if gpu and gpu not in VALID_GPUS:
-            return "", "", f"不支持的 gpu 型号：{gpu}（允许值：{', '.join(sorted(VALID_GPUS))}）。"
+            return "", "", f"지원하지 않는 gpu 종류: {gpu}(가능한 값: {', '.join(sorted(VALID_GPUS))})."
         if tpu and tpu not in VALID_TPUS:
-            return "", "", f"不支持的 tpu 型号：{tpu}（允许值：{', '.join(sorted(VALID_TPUS))}）。"
+            return "", "", f"지원하지 않는 tpu 종류: {tpu}(가능한 값: {', '.join(sorted(VALID_TPUS))})."
         return gpu, tpu, None
 
     @staticmethod
@@ -765,7 +765,7 @@ class ColabMCPBridge:
                 "ok": False,
                 "exit_code": 127,
                 "stdout": "",
-                "stderr": f"未找到官方 google-colab-cli 可执行文件：{self.cli_cmd[-1]}。请运行 bash setup-colab.sh 安装。",
+                "stderr": f"공식 google-colab-cli 실행 파일이 없습니다: {self.cli_cmd[-1]}. bash setup-colab.sh를 실행해 설치하세요.",
                 "auth_required": False,
             }
 
@@ -798,7 +798,7 @@ class ColabMCPBridge:
                 "ok": False,
                 "exit_code": 124,
                 "stdout": stdout,
-                "stderr": f"执行超时（>{timeout_sec:.0f}s）" + (f"：{stderr}" if stderr else ""),
+                "stderr": f"실행 시간 초과({timeout_sec:.0f}초 넘음)" + (f": {stderr}" if stderr else ""),
                 "auth_required": False,
             }
         except OSError as exc:
@@ -806,7 +806,7 @@ class ColabMCPBridge:
                 "ok": False,
                 "exit_code": 126,
                 "stdout": "",
-                "stderr": f"调用 colab CLI 失败：{exc}",
+                "stderr": f"colab CLI 호출 실패: {exc}",
                 "auth_required": False,
             }
 
@@ -842,7 +842,7 @@ class ColabMCPBridge:
                 "cli_cmd": self.cli_cmd,
                 "auth_mode": auth_mode,
                 "authenticated": False,
-                "error": "未安装官方 google-colab-cli，请运行 bash setup-colab.sh 完成安装。",
+                "error": "공식 google-colab-cli가 설치되어 있지 않습니다. bash setup-colab.sh를 실행해 설치하세요.",
             }
             return {"isError": True, "content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False, indent=2)}]}
 
@@ -880,9 +880,9 @@ class ColabMCPBridge:
         code = args.get("code")
         script_path_raw = str(args.get("script_path") or "").strip()
         if (code is None or str(code) == "") and not script_path_raw:
-            return {"isError": True, "content": [{"type": "text", "text": "colab_gpu_run 必须提供 code 或 script_path 之一。"}]}
+            return {"isError": True, "content": [{"type": "text", "text": "colab_gpu_run에는 code나 script_path 중 하나가 필요합니다."}]}
         if code and script_path_raw:
-            return {"isError": True, "content": [{"type": "text", "text": "code 与 script_path 只需提供一个。"}]}
+            return {"isError": True, "content": [{"type": "text", "text": "code와 script_path는 하나만 주세요."}]}
 
         gpu, tpu, accel_err = self._validate_accelerator(args)
         if accel_err:
@@ -917,7 +917,7 @@ class ColabMCPBridge:
             if script_path_raw:
                 script_p = Path(script_path_raw).expanduser()
                 if not script_p.is_file():
-                    return {"isError": True, "content": [{"type": "text", "text": f"本地脚本不存在：{script_p}"}]}
+                    return {"isError": True, "content": [{"type": "text", "text": f"이 Mac에 스크립트가 없습니다: {script_p}"}]}
                 target_script = str(script_p)
             else:
                 fd, tmp_name = tempfile.mkstemp(prefix="geminidock-colab-", suffix=".py")
@@ -951,7 +951,7 @@ class ColabMCPBridge:
         auth_mode = self._resolve_auth_mode(args)
         session = str(args.get("session") or "").strip()
         if not session:
-            return {"isError": True, "content": [{"type": "text", "text": "缺少必填参数 session（建议传入简短名称如 gpu1）。"}]}
+            return {"isError": True, "content": [{"type": "text", "text": "필수 인자 session이 없습니다(gpu1처럼 짧은 이름을 권장)."}]}
         gpu, tpu, accel_err = self._validate_accelerator(args)
         if accel_err:
             return {"isError": True, "content": [{"type": "text", "text": accel_err}]}
@@ -968,20 +968,20 @@ class ColabMCPBridge:
         res = self._run_colab_cli(subargs, auth_mode=auth_mode, timeout_sec=timeout_sec)
         extra: dict[str, Any] = {"session": session, "accelerator": gpu or tpu or "CPU"}
         if not res["ok"] and ("400" in res["stderr"] or "400" in res["stdout"]) and (gpu or tpu):
-            extra["hint"] = f"账号当前可能未开通 {gpu or tpu} 配额，可改用 gpu='T4' 或省略 gpu 参数使用 CPU。"
+            extra["hint"] = f"이 계정에서는 아직 {gpu or tpu}를 쓸 수 없는 것 같습니다. gpu='T4'로 바꾸거나 gpu를 빼고 CPU를 쓰세요."
         return self._format_cli_tool_result(res, auth_mode=auth_mode, extra=extra)
 
     def _handle_colab_session_exec(self, args: dict[str, Any]) -> dict[str, Any]:
         auth_mode = self._resolve_auth_mode(args)
         session = str(args.get("session") or "").strip()
         if not session:
-            return {"isError": True, "content": [{"type": "text", "text": "缺少必填参数 session。"}]}
+            return {"isError": True, "content": [{"type": "text", "text": "필수 인자 session이 없습니다."}]}
         code = args.get("code")
         file_path_raw = str(args.get("file_path") or "").strip()
         if (code is None or str(code) == "") and not file_path_raw:
-            return {"isError": True, "content": [{"type": "text", "text": "colab_session_exec 必须提供 code 或 file_path 之一。"}]}
+            return {"isError": True, "content": [{"type": "text", "text": "colab_session_exec에는 code나 file_path 중 하나가 필요합니다."}]}
         if code and file_path_raw:
-            return {"isError": True, "content": [{"type": "text", "text": "code 与 file_path 只需提供一个。"}]}
+            return {"isError": True, "content": [{"type": "text", "text": "code와 file_path는 하나만 주세요."}]}
 
         timeout_sec = self._clamp_timeout(args.get("timeout_sec"), default_sec=600.0, min_sec=15.0, max_sec=3600.0)
         subargs = ["exec", "-s", session, "--timeout", str(int(timeout_sec))]
@@ -989,7 +989,7 @@ class ColabMCPBridge:
         if file_path_raw:
             fp = Path(file_path_raw).expanduser()
             if not fp.is_file():
-                return {"isError": True, "content": [{"type": "text", "text": f"本地文件不存在：{fp}"}]}
+                return {"isError": True, "content": [{"type": "text", "text": f"이 Mac에 파일이 없습니다: {fp}"}]}
             subargs.extend(["-f", str(fp)])
         else:
             stdin_text = str(code)
@@ -1013,7 +1013,7 @@ class ColabMCPBridge:
         stop_all = bool(args.get("all", False))
         session = str(args.get("session") or "").strip()
         if not stop_all and not session:
-            return {"isError": True, "content": [{"type": "text", "text": "请提供 session 名称，或传 all=true 停止全部活跃会话。"}]}
+            return {"isError": True, "content": [{"type": "text", "text": "session 이름을 주거나, all=true로 실행 중인 세션을 모두 멈추세요."}]}
         subargs = ["stop", "--all"] if stop_all else ["stop", "-s", session]
         res = self._run_colab_cli(subargs, auth_mode=auth_mode, timeout_sec=60.0)
         return self._format_cli_tool_result(res, auth_mode=auth_mode, extra={"session": session, "all": stop_all})
@@ -1023,9 +1023,9 @@ class ColabMCPBridge:
         session = str(args.get("session") or "").strip()
         action = str(args.get("action") or "").strip().lower()
         if not session:
-            return {"isError": True, "content": [{"type": "text", "text": "缺少必填参数 session。"}]}
+            return {"isError": True, "content": [{"type": "text", "text": "필수 인자 session이 없습니다."}]}
         if action not in ("ls", "upload", "download", "rm", "install"):
-            return {"isError": True, "content": [{"type": "text", "text": f"不支持的 action：{action}（支持 ls/upload/download/rm/install）。"}]}
+            return {"isError": True, "content": [{"type": "text", "text": f"지원하지 않는 action: {action}(가능한 값: ls/upload/download/rm/install)."}]}
 
         timeout_sec = self._clamp_timeout(args.get("timeout_sec"), default_sec=300.0, min_sec=15.0, max_sec=1800.0)
         local_path = str(args.get("local_path") or "").strip()
@@ -1037,23 +1037,23 @@ class ColabMCPBridge:
                 subargs.append(remote_path)
         elif action == "upload":
             if not local_path or not remote_path:
-                return {"isError": True, "content": [{"type": "text", "text": "upload 必须提供 local_path 与 remote_path。"}]}
+                return {"isError": True, "content": [{"type": "text", "text": "upload에는 local_path와 remote_path가 모두 필요합니다."}]}
             lp = Path(local_path).expanduser()
             if not lp.is_file():
-                return {"isError": True, "content": [{"type": "text", "text": f"本地待上传文件不存在：{lp}"}]}
+                return {"isError": True, "content": [{"type": "text", "text": f"올릴 파일이 이 Mac에 없습니다: {lp}"}]}
             subargs = ["upload", "-s", session, str(lp), remote_path]
         elif action == "download":
             if not remote_path or not local_path:
-                return {"isError": True, "content": [{"type": "text", "text": "download 必须提供 remote_path 与 local_path。"}]}
+                return {"isError": True, "content": [{"type": "text", "text": "download에는 remote_path와 local_path가 모두 필요합니다."}]}
             subargs = ["download", "-s", session, remote_path, str(Path(local_path).expanduser())]
         elif action == "rm":
             if not remote_path:
-                return {"isError": True, "content": [{"type": "text", "text": "rm 必须提供 remote_path。"}]}
+                return {"isError": True, "content": [{"type": "text", "text": "rm에는 remote_path가 필요합니다."}]}
             subargs = ["rm", "-s", session, remote_path]
         else:  # install
             pkgs = args.get("packages")
             if not isinstance(pkgs, list) or not [str(p).strip() for p in pkgs if str(p).strip()]:
-                return {"isError": True, "content": [{"type": "text", "text": "install 必须提供非空 packages 列表。"}]}
+                return {"isError": True, "content": [{"type": "text", "text": "install에는 비어 있지 않은 packages 목록이 필요합니다."}]}
             subargs = ["install", "-s", session] + [str(p).strip() for p in pkgs if str(p).strip()]
 
         res = self._run_colab_cli(subargs, auth_mode=auth_mode, timeout_sec=timeout_sec)
@@ -1066,7 +1066,7 @@ class ColabMCPBridge:
     def _refresh_upstream_tools(self, timeout_sec: float = 8.0) -> list[dict[str, Any]]:
         resp = self._rpc_upstream("tools/list", {}, timeout_sec=timeout_sec)
         if "error" in resp:
-            raise RuntimeError(f"上游 tools/list 失败: {resp['error']}")
+            raise RuntimeError(f"colab-mcp tools/list 실패: {resp['error']}")
         tools = (resp.get("result") or {}).get("tools") or []
         if isinstance(tools, list):
             self._cached_upstream_tools = [t for t in tools if isinstance(t, dict) and t.get("name")]
@@ -1133,16 +1133,16 @@ class ColabMCPBridge:
         try:
             upstream_tools = self._refresh_upstream_tools(timeout_sec=10.0)
         except Exception as exc:
-            return {"isError": True, "content": [{"type": "text", "text": f"获取 Colab 工具列表失败: {exc}"}]}
+            return {"isError": True, "content": [{"type": "text", "text": f"Colab 도구 목록을 가져오지 못했습니다: {exc}"}]}
         unlocked = self._unlocked_tools_from(upstream_tools)
         payload = {
             "connected": len(unlocked) > 0,
             "unlocked_tool_count": len(unlocked),
             "tools": [self._summarize_tool(t) for t in upstream_tools],
             "hint": (
-                "已连接 Colab 浏览器会话，可使用 colab_call_tool(name=..., arguments=...) 调用上述任意工具。"
+                "Colab 브라우저 세션에 연결되어 있습니다. colab_call_tool(name=..., arguments=...)로 위의 도구를 부를 수 있습니다."
                 if unlocked
-                else "当前尚未连接 Colab 浏览器会话；如只需无头跑 GPU 脚本请优先用 colab_gpu_run，如需编辑网页 Notebook 请调用 colab_connect。"
+                else "아직 Colab 브라우저 세션에 연결되어 있지 않습니다. GPU 스크립트만 실행하려면 colab_gpu_run을 먼저 쓰고, 웹 Notebook을 편집하려면 colab_connect를 부르세요."
             ),
         }
         return {"content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False, indent=2)}]}
@@ -1162,10 +1162,10 @@ class ColabMCPBridge:
                 timeout_sec=timeout_sec,
             )
         except Exception as exc:
-            return {"isError": True, "content": [{"type": "text", "text": f"连接 Colab 失败: {exc}"}]}
+            return {"isError": True, "content": [{"type": "text", "text": f"Colab 연결 실패: {exc}"}]}
 
         if "error" in resp:
-            return {"isError": True, "content": [{"type": "text", "text": f"open_colab_browser_connection 返回错误: {resp['error']}"}]}
+            return {"isError": True, "content": [{"type": "text", "text": f"open_colab_browser_connection이 오류를 돌려줬습니다: {resp['error']}"}]}
 
         call_result = resp.get("result") or {}
         self._list_changed_event.wait(timeout=1.0)
@@ -1187,10 +1187,10 @@ class ColabMCPBridge:
         payload = {
             "connected": connected,
             "message": (
-                f"已连接浏览器中的 Google Colab 会话，共解锁 {len(unlocked)} 个 Notebook 工具。"
-                "可直接用 colab_call_tool(name=..., arguments=...) 调用。"
+                f"브라우저의 Google Colab 세션에 연결했고, Notebook 도구 {len(unlocked)}개를 쓸 수 있습니다. "
+                "colab_call_tool(name=..., arguments=...)로 바로 부르세요."
                 if connected
-                else "未能在超时时间内完成 Colab 浏览器连接。请在刚打开的 Colab 标签页中登录 Google 账号并点击允许连接，然后重新调用 colab_connect。"
+                else "제한 시간 안에 Colab 브라우저 연결이 끝나지 않았습니다. 방금 열린 Colab 탭에서 Google 계정으로 로그인하고 연결을 허용한 뒤 colab_connect를 다시 부르세요."
             ),
             "unlocked_tool_count": len(unlocked),
             "tools": [self._summarize_tool(t) for t in unlocked],
@@ -1203,15 +1203,15 @@ class ColabMCPBridge:
     def _handle_colab_call_tool(self, args: dict[str, Any]) -> dict[str, Any]:
         tool_name = str(args.get("name") or "").strip()
         if not tool_name:
-            return {"isError": True, "content": [{"type": "text", "text": "缺少必填参数 name（上游 Colab 工具名）。"}]}
+            return {"isError": True, "content": [{"type": "text", "text": "필수 인자 name(부를 Colab 도구 이름)이 없습니다."}]}
         if tool_name in BRIDGE_TOOL_NAMES:
-            return {"isError": True, "content": [{"type": "text", "text": f"不能通过 colab_call_tool 递归调用桥接工具 {tool_name}。"}]}
+            return {"isError": True, "content": [{"type": "text", "text": f"colab_call_tool로 이 연결 프로그램의 도구 {tool_name}을 다시 부를 수는 없습니다."}]}
 
         tool_args = args.get("arguments")
         if tool_args is None:
             tool_args = {}
         if not isinstance(tool_args, dict):
-            return {"isError": True, "content": [{"type": "text", "text": "参数 arguments 必须是 JSON 对象。"}]}
+            return {"isError": True, "content": [{"type": "text", "text": "arguments는 JSON 객체여야 합니다."}]}
 
         timeout_sec = self._clamp_timeout(args.get("timeout_sec"), default_sec=300.0, min_sec=5.0, max_sec=1800.0)
         return self._forward_upstream_tool(tool_name, tool_args, timeout_sec=timeout_sec)
@@ -1227,7 +1227,7 @@ class ColabMCPBridge:
                 timeout_sec=timeout_sec,
             )
         except Exception as exc:
-            return {"isError": True, "content": [{"type": "text", "text": f"调用上游工具 {tool_name} 失败: {exc}"}]}
+            return {"isError": True, "content": [{"type": "text", "text": f"Colab 도구 {tool_name} 호출 실패: {exc}"}]}
 
         if "error" in resp:
             err_msg = resp["error"].get("message") if isinstance(resp["error"], dict) else str(resp["error"])
@@ -1237,8 +1237,8 @@ class ColabMCPBridge:
                     {
                         "type": "text",
                         "text": (
-                            f"调用上游工具 {tool_name} 失败：{err_msg}\n"
-                            "提示：若尚未连接浏览器或标签页已断开，请先调用 colab_connect，再用 colab_list_tools 确认可用工具名。"
+                            f"Colab 도구 {tool_name} 호출 실패: {err_msg}\n"
+                            "참고: 브라우저에 아직 연결하지 않았거나 탭이 끊겼다면 먼저 colab_connect를 부르고, colab_list_tools로 쓸 수 있는 도구 이름을 확인하세요."
                         ),
                     }
                 ],

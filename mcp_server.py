@@ -82,32 +82,32 @@ TOOLS = [
     {
         "name": "dispatch",
         "description": (
-            "向本机 Gemini App 任务模式派发新任务。默认最多等待 145 秒，超时未完成则保留后台进程并优雅返回"
-            " running 状态与 task_id/conv_id（不触发客户端 3 分钟报错）；传 background=true 可在 2.5 秒健康检查后立即后台返回。"
-            "等待期间同一连接的 status 查询不会被阻塞。"
+            "이 Mac의 Gemini 앱 작업 모드에 새 작업을 맡깁니다. 기본으로 최대 145초를 기다리고, 그때까지 끝나지 않으면 작업은 뒤에서 계속 돌게 두고"
+            " running 상태와 task_id/conv_id를 돌려줍니다(클라이언트의 3분 제한 오류를 막기 위함). background=true를 주면 2.5초 상태 확인 뒤 바로 돌려줍니다. "
+            "기다리는 동안에도 같은 연결에서 status 조회를 할 수 있습니다."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "dir": {"type": "string", "description": "目标项目文件夹绝对路径"},
-                "brief_text": {"type": "string", "description": "任务书正文内容"},
-                "timeout": {"type": "number", "description": "后台任务自身总超时（分钟），默认 15", "default": 15},
+                "dir": {"type": "string", "description": "작업할 프로젝트 폴더의 절대 경로"},
+                "brief_text": {"type": "string", "description": "작업 지시서 본문"},
+                "timeout": {"type": "number", "description": "뒤에서 도는 작업의 전체 제한 시간(분), 기본 15", "default": 15},
                 "timeout_min": {
                     "type": "number",
-                    "description": "可选：显式指定分钟单位的后台总超时（优先于 timeout，规避部分客户端将 timeout 按毫秒解释）",
+                    "description": "선택: 분 단위로 정하는 전체 제한 시간(timeout보다 우선. 일부 클라이언트가 timeout을 밀리초로 읽는 문제를 피하기 위함)",
                 },
                 "model": {
                     "type": "string",
-                    "description": "可选：指定 Gemini.app 使用的模型名称（如 Neon / Hydrogen）；不传则沿用 GEMINI_APP_DEFAULT_MODEL 或当前界面模型",
+                    "description": "선택: Gemini.app에서 쓸 모델 이름(예: Neon / Hydrogen). 없으면 GEMINI_APP_DEFAULT_MODEL이나 앱의 현재 모델을 그대로 씁니다",
                 },
                 "background": {
                     "type": "boolean",
-                    "description": "是否异步后台派发（仅短检不阻塞），默认 false",
+                    "description": "뒤에서 실행할지 여부(짧은 확인만 하고 기다리지 않음), 기본 false",
                     "default": False,
                 },
                 "wait_seconds": {
                     "type": "number",
-                    "description": "同步模式下 MCP 最多等待秒数（默认 145，上限 165；超时不杀任务，转为返回 running）",
+                    "description": "기다리는 방식일 때 MCP가 기다릴 최대 시간(초)(기본 145, 최대 165. 넘어도 작업을 끄지 않고 running으로 돌려줌)",
                     "default": 145,
                 },
             },
@@ -117,32 +117,32 @@ TOOLS = [
     {
         "name": "followup",
         "description": (
-            "在已有 Gemini App 对话（conv_id）中继续追问。默认最多等待 145 秒，超时不杀进程转为返回 running；"
-            "传 background=true 可异步后台执行。"
+            "이미 있는 Gemini 앱 대화(conv_id)에 추가 요청을 보냅니다. 기본으로 최대 145초를 기다리고, 넘으면 작업을 끄지 않고 running으로 돌려줍니다. "
+            "background=true를 주면 뒤에서 실행합니다."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
-                "conv_id": {"type": "string", "description": "要追问的会话 ID"},
-                "dir": {"type": "string", "description": "目标项目文件夹绝对路径"},
-                "text": {"type": "string", "description": "追问内容"},
-                "timeout": {"type": "number", "description": "后台任务自身总超时（分钟），默认 15", "default": 15},
+                "conv_id": {"type": "string", "description": "추가 요청을 보낼 대화 ID"},
+                "dir": {"type": "string", "description": "작업할 프로젝트 폴더의 절대 경로"},
+                "text": {"type": "string", "description": "추가 요청 내용"},
+                "timeout": {"type": "number", "description": "뒤에서 도는 작업의 전체 제한 시간(분), 기본 15", "default": 15},
                 "timeout_min": {
                     "type": "number",
-                    "description": "可选：显式指定分钟单位的后台总超时（优先于 timeout）",
+                    "description": "선택: 분 단위로 정하는 전체 제한 시간(timeout보다 우선)",
                 },
                 "model": {
                     "type": "string",
-                    "description": "可选：指定 Gemini.app 使用的模型名称（如 Neon / Hydrogen）；不传则沿用 GEMINI_APP_DEFAULT_MODEL 或当前界面模型",
+                    "description": "선택: Gemini.app에서 쓸 모델 이름(예: Neon / Hydrogen). 없으면 GEMINI_APP_DEFAULT_MODEL이나 앱의 현재 모델을 그대로 씁니다",
                 },
                 "background": {
                     "type": "boolean",
-                    "description": "是否异步后台派发（仅短检不阻塞），默认 false",
+                    "description": "뒤에서 실행할지 여부(짧은 확인만 하고 기다리지 않음), 기본 false",
                     "default": False,
                 },
                 "wait_seconds": {
                     "type": "number",
-                    "description": "同步模式下 MCP 最多等待秒数（默认 145，上限 165；超时不杀任务，转为返回 running）",
+                    "description": "기다리는 방식일 때 MCP가 기다릴 최대 시간(초)(기본 145, 최대 165. 넘어도 작업을 끄지 않고 running으로 돌려줌)",
                     "default": 145,
                 },
             },
@@ -151,12 +151,12 @@ TOOLS = [
     },
     {
         "name": "status",
-        "description": "查看 gemini-app-run 任务状态；传入 task_id 时直接返回该任务结构化状态及已生成的 result.md 内容。",
+        "description": "gemini-app-run 작업 상태를 봅니다. task_id를 주면 그 작업의 상태와 지금까지 나온 result.md 내용을 바로 돌려줍니다.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "all": {"type": "boolean", "description": "是否包含全部历史任务（未传 task_id 时生效）", "default": False},
-                "task_id": {"type": "string", "description": "可选，指定任务 ID（如 20261214-120416）或 PID 查询单任务详情与 result.md"},
+                "all": {"type": "boolean", "description": "지난 작업까지 모두 포함할지 여부(task_id가 없을 때만 적용)", "default": False},
+                "task_id": {"type": "string", "description": "선택: 작업 ID(예: 20261214-120416)나 PID를 주면 그 작업의 상세 상태와 result.md를 봅니다"},
             },
         },
     },
@@ -310,9 +310,9 @@ def _run_dispatch(
     if rc is None:
         threading.Thread(target=_reap_detached_proc, args=(proc, out_path), daemon=True).start()
         reason = (
-            "任务已转入后台执行，请勿重派；稍后调用 status(task_id=...) 或读取 result_path 验收。"
+            "작업이 뒤에서 실행되고 있습니다. 다시 맡기지 마세요. 잠시 뒤 status(task_id=...)를 부르거나 result_path를 읽어 결과를 확인하세요."
             if background
-            else f"已等待 {effective_wait:.0f}s 任务仍在后台运行（已避免触发 3 分钟 MCP 超时），请勿重派；稍后调用 status(task_id=...) 查看进度。"
+            else f"{effective_wait:.0f}초를 기다렸고 작업은 아직 뒤에서 실행 중입니다(3분 MCP 제한에 걸리지 않도록 먼저 돌려줌). 다시 맡기지 말고, 잠시 뒤 status(task_id=...)로 진행 상황을 확인하세요."
         )
         payload = _build_running_payload(proc.pid, task_meta, conv_id, log_path, reason)
         return {"content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False, indent=2)}]}
@@ -328,7 +328,7 @@ def _run_dispatch(
 
     if rc != 0:
         err = stderr_text or stdout_text or f"exit {rc}"
-        return {"isError": True, "content": [{"type": "text", "text": f"执行失败 (exit {rc}): {err}"}]}
+        return {"isError": True, "content": [{"type": "text", "text": f"실행 실패(exit {rc}): {err}"}]}
 
     # stdout 与 stderr 已分离，优先取 stdout 最后一行，再回退 task_meta.result_path，彻底不受 stderr 提示日志干扰
     result_path = ""
@@ -376,7 +376,7 @@ def _run_status(show_all: bool = False, task_id: str = "") -> dict:
     if tid:
         meta = _find_task_by_id(tid)
         if not meta:
-            return {"isError": True, "content": [{"type": "text", "text": f"未找到任务记录：{tid}"}]}
+            return {"isError": True, "content": [{"type": "text", "text": f"작업 기록이 없습니다: {tid}"}]}
         result_path = str(meta.get("result_path") or "")
         result_text = _read_text_safe(result_path)
         payload = {
