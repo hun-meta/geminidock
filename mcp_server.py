@@ -91,6 +91,14 @@ TOOLS = [
             "properties": {
                 "dir": {"type": "string", "description": "작업할 프로젝트 폴더의 절대 경로"},
                 "brief_text": {"type": "string", "description": "작업 지시서 본문"},
+                "topic": {
+                    "type": "string",
+                    "description": (
+                        "작업 분야를 나타내는 짧은 이름(30자 이하, 예: 로그인 화면 / 단위 테스트 / 자료 조사). 같은 프로젝트에서 같은 이름을 쓰면 "
+                        "그 대화를 이어 쓰고, 이름이 다르거나 그 대화가 일하는 중이면 새 대화를 자동으로 만듭니다. 목적이 다르면 다른 이름을 쓰세요. "
+                        "전에 쓴 이름은 status()의 「분야별 대화」에서 볼 수 있습니다"
+                    ),
+                },
                 "timeout": {"type": "number", "description": "뒤에서 도는 작업의 전체 제한 시간(분), 기본 15", "default": 15},
                 "timeout_min": {
                     "type": "number",
@@ -111,7 +119,7 @@ TOOLS = [
                     "default": 145,
                 },
             },
-            "required": ["dir", "brief_text"],
+            "required": ["dir", "brief_text", "topic"],
         },
     },
     {
@@ -221,6 +229,18 @@ def _resolve_timeout_minutes(args: dict) -> float:
     return float(raw)
 
 
+def _topic_info(task_meta: dict) -> dict:
+    """어느 분야의 대화를 썼는지, 이어 쓴 것인지 새로 만든 것인지 알려 준다."""
+    if not task_meta.get("topic"):
+        return {}
+    info = {"topic": str(task_meta["topic"])}
+    if "topic_reused" in task_meta:
+        info["conversation"] = "reused" if task_meta["topic_reused"] else "new"
+    if task_meta.get("project_topics"):
+        info["project_topics"] = list(task_meta["project_topics"])
+    return info
+
+
 def _build_running_payload(pid: int, task_meta: dict, conv_id: str, log_path: Path, reason: str) -> dict:
     found_cid = conv_id or str(task_meta.get("conv_id") or "")
     result_path = str(task_meta.get("result_path") or "")
@@ -229,6 +249,7 @@ def _build_running_payload(pid: int, task_meta: dict, conv_id: str, log_path: Pa
         "pid": pid,
         "task_id": str(task_meta.get("task_id") or ""),
         "conv_id": found_cid,
+        **_topic_info(task_meta),
         "result_path": result_path,
         "log_path": str(log_path),
         "message": reason,
@@ -243,6 +264,7 @@ def _run_dispatch(
     background: bool = False,
     wait_seconds: float = DEFAULT_WAIT_SECONDS,
     model: str = "",
+    topic: str = "",
 ) -> dict:
     briefs_dir = STATE_DIR / "mcp-briefs"
     logs_dir = STATE_DIR / "mcp-logs"
@@ -260,6 +282,8 @@ def _run_dispatch(
     cmd = [str(CLI_BIN), "--dir", project_dir, "--brief", str(brief_path), "--timeout", str(timeout)]
     if conv_id:
         cmd.extend(["--conv-id", conv_id])
+    elif (topic or "").strip():
+        cmd.extend(["--topic", topic.strip()])
     if (model or "").strip():
         cmd.extend(["--model", model.strip()])
 
@@ -346,6 +370,7 @@ def _run_dispatch(
         "task_id": str(task_meta.get("task_id") or ""),
         "result_path": result_path,
         "conv_id": found_cid,
+        **_topic_info(task_meta),
         "result": result_text,
     }
     if task_meta.get("model_tier"):
@@ -383,6 +408,7 @@ def _run_status(show_all: bool = False, task_id: str = "") -> dict:
             "task_id": str(meta.get("task_id") or tid),
             "status": meta.get("status") or meta.get("app_state") or "unknown",
             "conv_id": meta.get("conv_id") or "",
+            **_topic_info(meta),
             "dir": meta.get("dir") or "",
             "pid": meta.get("pid"),
             "elapsed_sec": meta.get("elapsed_sec"),
@@ -439,6 +465,7 @@ def handle_request(req: dict) -> dict | None:
                 background=bool(args.get("background", False)),
                 wait_seconds=float(args.get("wait_seconds", DEFAULT_WAIT_SECONDS)),
                 model=str(args.get("model") or ""),
+                topic=str(args.get("topic") or ""),
             )
         elif name == "followup":
             res = _run_dispatch(

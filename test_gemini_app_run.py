@@ -112,6 +112,7 @@ if cmd == "dispatch":
         "model": arg_val("--model"),
         "allow_open_panel": allow_open,
         "allow_folder_menu": allow_folder_menu,
+        "registered_only": "--registered-only" in args,
         "preferred_convs": preferred_convs,
         "excluded_convs": excluded_convs,
         "t0": t0,
@@ -592,6 +593,8 @@ class TestGeminiAppRunBackground(unittest.TestCase):
             "GEMINI_APP_RUN_USER_ALIAS",
         ):
             env.pop(k, None)
+        # 이 Fork는 새 대화 자동 생성이 기본이라, 원본 방식을 보는 시험들은 꺼 둔 채로 돌린다
+        env["GEMINI_APP_RUN_ALLOW_FOLDER_MENU"] = "0"
         if extra:
             env.update(extra)
         return env
@@ -1187,6 +1190,135 @@ function run(argv) {
 
         # 全程不调用 dispatch / prepare-pool-slot 等 UI 操作
         self.assertEqual(self._read_logs(), [])
+
+    # ---- 분야(topic)별 대화 ----
+    def _topic_env(self, **extra):
+        env = self._base_env(connected=[self.parent_a])
+        env.pop("GEMINI_APP_RUN_ALLOW_FOLDER_MENU", None)  # 기본값(자동 생성)으로 시험
+        return {**env, "FAKE_SIMULATE_NEW_MENU": "1", **extra}
+
+    def _topic_cmd(self, topic="", project=None, *more):
+        cmd = [str(CLI_BIN), "--dir", str(project or self.child_a), "--brief", str(self.brief), "--timeout", "1", "--poll", "0.5", *more]
+        return cmd + (["--topic", topic] if topic else [])
+
+    def _topic_run(self, topic="", project=None, *more, **extra):
+        p = subprocess.run(self._topic_cmd(topic, project, *more), env=self._topic_env(**extra), capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, (p.stdout, p.stderr))
+        return p
+
+    def _pool(self):
+        return json.loads((self.state_dir / "conv_pool.json").read_text(encoding="utf-8"))["conversations"]
+
+    def _last_dispatch(self):
+        return [r for r in self._read_logs() if r["cmd"] == "dispatch"][-1]
+
+    def test_topic_same_reuses_even_while_reserved_and_other_creates_new(self):
+        """같은 분야는 2시간 잠금 중이어도 같은 대화를 쓰고, 다른 분야는 새 대화를 만든다."""
+        p1 = self._topic_run("로그인 화면")
+        self.assertIn("방식=new_menu", p1.stderr)
+        self.assertIn("분야=로그인 화면(새로)", p1.stderr)
+        c1 = "sidebar.conversation.c_new001"
+        self.assertGreater(self._pool()[c1]["reserved_until"], time.time())
+        p2 = self._topic_run("로그인-화면")
+        self.assertIn("방식=reuse", p2.stderr)
+        self.assertIn("(이어서)", p2.stderr)
+        self.assertEqual(self._pool()[c1]["turns"], 2)
+        d = self._last_dispatch()
+        self.assertTrue(d["registered_only"])
+        self.assertEqual(d["preferred_convs"], [c1])
+        self.assertIn("「로그인-화면」 분야 작업을 이어서", d["prompt"])
+        self.assertNotIn("모두 무시", d["prompt"])
+        p3 = self._topic_run("단위 테스트")
+        self.assertIn("방식=new_menu", p3.stderr)
+        self.assertIn(c1, self._last_dispatch()["excluded_convs"])
+        self.assertEqual({e["topic"] for e in self._pool().values()}, {"로그인 화면", "단위 테스트"})
+
+    def test_topic_is_separate_per_project(self):
+        """분야 이름이 같아도 프로젝트가 다르면 다른 대화를 쓴다."""
+        other = self.parent_a / "other-project"
+        other.mkdir(exist_ok=True)
+        self._topic_run("문서")
+        p = self._topic_run("문서", other)
+        self.assertIn("방식=new_menu", p.stderr)
+        self.assertEqual(len({e["project_dir"] for e in self._pool().values()}), 2)
+
+    def test_topic_busy_or_unfinished_conversation_is_not_reused(self):
+        """같은 분야 대화가 일하는 중이거나 앞 작업이 끝나지 않았으면 새 대화를 만든다."""
+        for bad in ({"status": "busy", "busy_pid": os.getpid()}, {"last_done": False, "last_outcome": "timeout"}):
+            self._topic_run("결제")
+            pool = {"conversations": self._pool()}
+            for e in pool["conversations"].values():
+                e.update(bad)
+            (self.state_dir / "conv_pool.json").write_text(json.dumps(pool), encoding="utf-8")
+            before = set(self._pool())
+            self.assertIn("방식=new_menu", self._topic_run("결제").stderr)
+            self.assertEqual(len(set(self._pool()) - before), 1)
+
+    def test_topic_uses_unused_slot_and_no_topic_skips_topic_conversation(self):
+        """한 번도 안 쓴 대화 칸은 분야 작업이 가져다 쓰고, 분야 없는 작업은 분야별 대화를 건드리지 않는다."""
+        slot, used = "sidebar.conversation.c_slot", "sidebar.conversation.c_used"
+        base = {"mount_dir": str(self.parent_a), "status": "idle", "busy_pid": 0, "task_id": "", "last_used_ts": 1.0}
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        (self.state_dir / "conv_pool.json").write_text(json.dumps({"conversations": {slot: {**base, "turns": 0}, used: {**base, "turns": 3}}}), encoding="utf-8")
+        self._topic_run("조사")
+        self.assertEqual(self._last_dispatch()["preferred_convs"], [slot])
+        self.assertEqual(self._pool()[slot]["topic"], "조사")
+        self._topic_run("")
+        d = self._last_dispatch()
+        self.assertEqual(d["preferred_convs"], [used])
+        self.assertIn(slot, d["excluded_convs"])
+        self.assertFalse(d["registered_only"])
+        self.assertIn("모두 무시", d["prompt"])
+
+    def test_topic_kept_on_followup_never_renames_and_listed(self):
+        """추가 요청 뒤에도 분야가 남고, 이름 바꾸기 메뉴는 열지 않으며, status에 분야별 대화가 나온다."""
+        self._topic_run("로그인 화면")
+        cid = "sidebar.conversation.c_new001"
+        p = self._topic_run("", None, "--conv-id", cid, FAKE_CONTINUE_RESULT_DIR=str(self.child_a), FAKE_CONTINUE_DONE_ON_CALL="1")
+        self.assertEqual(self._pool()[cid]["topic"], "로그인 화면")
+        self._topic_run("로그인 화면")
+        self.assertEqual([r for r in self._read_logs() if r["cmd"] == "rename-conv"], [])
+        self.assertTrue(self._last_dispatch()["prompt"].startswith(f"「로그인 화면 · {self.child_a.name}」 대화입니다. "))
+        st = subprocess.run([str(CLI_BIN), "status", "--dir", str(self.child_a)], env=self._topic_env(), capture_output=True, text=True)
+        self.assertIn("분야=로그인 화면", st.stdout)
+        tasks = [json.loads(f.read_text(encoding="utf-8")) for f in (self.state_dir / "tasks").glob("*.json")]
+        self.assertEqual({x["topic"] for x in tasks}, {"로그인 화면"}, p.stderr)
+        self.assertIn(["로그인 화면"], [x.get("project_topics") for x in tasks])
+
+    def test_topic_parallel_same_topic_makes_two_conversations(self):
+        """같은 분야 작업 두 개를 동시에 맡기면 서로 다른 대화에서 돈다."""
+        env = self._topic_env(FAKE_DISPATCH_DELAY="0.25", FAKE_SKIP_INITIAL_RESULT="1")
+        procs = [subprocess.Popen(self._topic_cmd("동시"), env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(2)]
+        try:
+            end = time.time() + 20
+            while time.time() < end:
+                f = self.state_dir / "conv_pool.json"
+                if f.exists() and len(self._pool()) == 2:
+                    break
+                time.sleep(0.1)
+            self.assertEqual(len(self._pool()), 2)
+        finally:
+            for pr in procs:
+                pr.terminate()
+                pr.communicate(timeout=20)
+
+    def test_topic_list_survives_reboot_and_is_capped(self):
+        """/tmp 목록이 사라져도 사본에서 이어 쓰고, 기억하는 분야 수는 상한을 지킨다."""
+        backup = self.state_dir.parent / "backup" / "conv_pool.json"
+        env = {"GEMINI_APP_RUN_POOL_BACKUP": str(backup), "GEMINI_APP_RUN_MAX_TOPICS_PER_MOUNT": "2", "GEMINI_APP_RUN_RESERVE_SEC": "0"}
+        self._topic_run("하나", **env)
+        (self.state_dir / "conv_pool.json").unlink()
+        self.assertIn("방식=reuse", self._topic_run("하나", **env).stderr)
+        self._topic_run("둘", **env)
+        self._topic_run("셋", **env)
+        self.assertEqual({e["topic"] for e in self._pool().values()}, {"둘", "셋"})
+
+    def test_new_conversation_is_default_without_topic(self):
+        """분야가 없어도 쉬는 대화가 없으면 실패하지 않고 새 대화를 만든다(0이면 원본처럼 실패)."""
+        self.assertIn("방식=new_menu", self._topic_run("").stderr)
+        (self.state_dir / "conv_pool.json").unlink()
+        p = subprocess.run(self._topic_cmd(""), env=self._topic_env(GEMINI_APP_RUN_ALLOW_FOLDER_MENU="0"), capture_output=True, text=True)
+        self.assertEqual(p.returncode, 13, p.stderr)
 
     def test_allow_folder_menu_creates_registers_and_releases_pool_slot(self):
         """带上 --allow-folder-menu 或环境变量现开新对话后，应登记进 conv_pool.json 并在完成后释放为 idle，后续派活直接复用；并发现开由 dispatch.lock 串行化。"""

@@ -33,6 +33,7 @@ import statistics
 import subprocess
 import sys
 import time
+import unicodedata
 
 from pathlib import Path
 
@@ -51,6 +52,19 @@ LOCK_HOLD_LOG_FILE = STATE_DIR / "lock_hold.jsonl"
 HELPER_METRICS_FILE = STATE_DIR / "helper_metrics.jsonl"
 APP_HEALTH_STATE_FILE = STATE_DIR / "app_health.json"
 POOL_FILE = STATE_DIR / "conv_pool.json"
+
+
+def _pool_backup_file() -> Path | None:
+    """/tmp는 재부팅하면 비워지므로, 기본 상태 폴더를 쓸 때만 분야별 대화 목록을 홈 폴더에도 남긴다."""
+    raw = os.environ.get("GEMINI_APP_RUN_POOL_BACKUP", "").strip()
+    if raw:
+        return None if raw == "0" else Path(raw).expanduser()
+    if str(STATE_DIR) == "/tmp/gemini-app-run-state":
+        return Path.home() / ".local" / "state" / "geminidock" / "conv_pool.json"
+    return None
+
+
+POOL_BACKUP_FILE = _pool_backup_file()
 
 
 def _default_parent_roots() -> list[str]:
@@ -185,6 +199,10 @@ LOCK_BUSY_ALERT_SEC = 300.0
 MIN_LOCK_BUSY_ALERT_SEC = 0.2
 # 依据: 任务书约定每个挂载目录最多保留 3 个空闲对话，多余条目从 conv_pool.json 摘除（只不复用、不碰侧边栏），防止池膨胀拖慢派发
 MAX_IDLE_CONVS_PER_MOUNT = 3
+# 분야가 정해진 대화는 '같은 분야면 다시 쓰기'를 위해 따로 세고 더 많이 기억한다(오래 안 쓴 것부터 목록에서 뺌, 사이드바의 대화는 그대로)
+MAX_TOPIC_CONVS_PER_MOUNT = 20
+# 분야 이름 길이 상한(사이드바 이름과 프롬프트에 들어가므로 짧게)
+MAX_TOPIC_CHARS = 30
 # 依据: 允许单元测试通过环境变量调整单挂载目录空闲上限，最小保留 1 个
 MIN_IDLE_CONVS_PER_MOUNT = 1
 # 依据: 保留最近 200 条 conv-status/dispatch 耗时记录（远大于 5 次判据窗口），控制滚动文件体积 <30KB
@@ -372,6 +390,26 @@ def get_max_idle_convs_per_mount() -> int:
         except ValueError:
             pass
     return MAX_IDLE_CONVS_PER_MOUNT
+
+
+def get_max_topic_convs_per_mount() -> int:
+    raw = os.environ.get("GEMINI_APP_RUN_MAX_TOPICS_PER_MOUNT", "").strip()
+    if raw:
+        try:
+            return max(MIN_IDLE_CONVS_PER_MOUNT, int(raw))
+        except ValueError:
+            pass
+    return MAX_TOPIC_CONVS_PER_MOUNT
+
+
+def clean_topic(raw: str | None) -> str:
+    """분야 이름을 한 줄로 다듬는다."""
+    return " ".join(unicodedata.normalize("NFC", str(raw or "")).split())[:MAX_TOPIC_CHARS].strip()
+
+
+def topic_key(topic: str | None) -> str:
+    """띄어쓰기·대소문자·이음표만 다른 이름은 같은 분야로 본다(예: 로그인 화면 = 로그인-화면)."""
+    return re.sub(r"[\s\-_·./]+", "", unicodedata.normalize("NFKC", clean_topic(topic)).casefold())
 
 
 _TICKET_SEQ = itertools.count(1)
@@ -1195,7 +1233,7 @@ def create_task_dir(project_dir: Path) -> tuple[str, Path]:
             idx += 1
 
 
-def build_prompt(project_dir: Path, mount_dir: str, task_id: str) -> str:
+def build_prompt(project_dir: Path, mount_dir: str, task_id: str, topic: str = "") -> str:
     """根据实际挂载根目录生成给 Gemini 的开场词。
 
     - 若挂载根目录就是 project_dir，保持原有短格式开头，并补充挂载路径与分批落盘指令；
@@ -1204,20 +1242,29 @@ def build_prompt(project_dir: Path, mount_dir: str, task_id: str) -> str:
     """
     proj_canon = os.path.realpath(str(project_dir))
     mount_canon = os.path.realpath(mount_dir) if mount_dir else proj_canon
+    # 분야가 있으면 같은 분야의 앞선 작업을 배경으로 참고하게 하고, 없으면 이전 메시지를 무시하게 한다
+    scope_note = (
+        f"(이 대화는 「{topic}」 분야 작업을 이어서 맡는 대화입니다. 앞선 작업이 있으면 배경으로만 참고하고, 이번에 할 일과 완료 기준은 이번 brief.md만 따르세요.)"
+        if topic
+        else "(새로 시작하는 별개의 작업입니다. 이 대화의 이전 메시지는 모두 무시하고 이번 brief.md만 따르세요.)"
+    )
+    # Gemini가 첫 문장을 보고 대화 제목을 짓기 때문에 맨 앞에 분야와 프로젝트를 적는다.
+    # 사이드바 메뉴로 이름을 바꾸면 같은 메뉴의 고정·삭제가 잘못 눌릴 수 있어 쓰지 않는다.
+    head = f"「{topic} · {Path(proj_canon).name}」 대화입니다. " if topic else ""
     if mount_canon == proj_canon:
         return (
-            f".gemini-task/{task_id}/brief.md 파일을 읽고 적힌 대로 진행하세요(작업 폴더: {proj_canon}). "
+            f"{head}.gemini-task/{task_id}/brief.md 파일을 읽고 적힌 대로 진행하세요(작업 폴더: {proj_canon}). "
             f"결과는 같은 폴더의 result.md에 나눠 적되 항목을 하나 끝낼 때마다 이어 붙이고, 모두 끝나면 마지막 줄에 DONE만 적으세요. "
             f"턴을 마치기 전에는 지금까지의 진행 상황을 먼저 적으세요(다 끝나지 않았으면 DONE을 적지 마세요). "
-            f"(새로 시작하는 별개의 작업입니다. 이 대화의 이전 메시지는 모두 무시하고 이번 brief.md만 따르세요.)"
+            f"{scope_note}"
         )
     rel_dir = os.path.relpath(proj_canon, mount_canon)
     rel_task = f"{rel_dir}/.gemini-task/{task_id}"
     return (
-        f"프로젝트 작업 폴더는 {rel_dir}입니다(절대 경로: {proj_canon}). 이 폴더 안에서만 읽고 쓰세요. "
+        f"{head}프로젝트 작업 폴더는 {rel_dir}입니다(절대 경로: {proj_canon}). 이 폴더 안에서만 읽고 쓰세요. "
         f"{rel_task}/brief.md 파일을 읽고 적힌 대로 진행하고, 결과는 같은 폴더의 {rel_task}/result.md에 나눠 적으세요. "
         f"항목을 하나 끝낼 때마다 이어 붙이고, 모두 끝나면 마지막 줄에 DONE만 적으세요. 턴을 마치기 전에는 지금까지의 진행 상황을 먼저 적으세요(다 끝나지 않았으면 DONE을 적지 마세요). "
-        f"(새로 시작하는 별개의 작업입니다. 이 대화의 이전 메시지는 모두 무시하고 이번 brief.md만 따르세요.)"
+        f"{scope_note}"
     )
 
 
@@ -1456,9 +1503,23 @@ def save_state(state_file: Path, state: dict):
     tmp.replace(state_file)
 
 
+def _load_pool_backup() -> dict:
+    """재부팅으로 /tmp 목록이 사라졌을 때 홈 폴더 사본에서 되살린다. 그때 실행 중이던 작업은 중단된 것으로 본다."""
+    try:
+        data = json.loads(POOL_BACKUP_FILE.read_text(encoding="utf-8")) if POOL_BACKUP_FILE else {}
+    except Exception:
+        data = {}
+    if not isinstance(data, dict) or not isinstance(data.get("conversations"), dict):
+        return {"conversations": {}}
+    for entry in data["conversations"].values():
+        if isinstance(entry, dict) and entry.get("status") == "busy":
+            entry.update(status="idle", busy_pid=0, task_id="", last_done=False, last_outcome="interrupted")
+    return data
+
+
 def load_pool() -> dict:
     if not POOL_FILE.exists():
-        return {"conversations": {}}
+        return _load_pool_backup()
     try:
         data = json.loads(POOL_FILE.read_text(encoding="utf-8"))
         if isinstance(data, dict) and isinstance(data.get("conversations"), dict):
@@ -1513,14 +1574,53 @@ def rename_conversation_best_effort(conv_id: str, conv_title: str) -> tuple[bool
     return False, err
 
 
+def lease_conv_entry(convs: dict, cid: str, mount_dir: str, owner_pid: int, task_id: str, topic: str = "", project_dir: str = "") -> dict:
+    """대화를 이번 작업 몫으로 빌린다. 분야를 새로 주지 않으면(추가 요청 등) 원래 분야를 그대로 둔다. 바꾸기 전 기록을 돌려준다."""
+    prev = convs.get(cid) if isinstance(convs.get(cid), dict) else {}
+    entry = {
+        "mount_dir": mount_dir,
+        "status": "busy",
+        "busy_pid": owner_pid,
+        "task_id": task_id,
+        "turns": int(prev.get("turns") or 0) + 1,
+        "last_used_ts": time.time(),
+        "last_done": False,
+        "last_outcome": "running",
+    }
+    if topic:
+        # 표기만 다르면(로그인-화면) 처음 쓴 이름을 지켜 사이드바 이름이 자꾸 바뀌지 않게 한다
+        same = topic_key(prev.get("topic")) == topic_key(topic)
+        entry.update(topic=prev["topic"] if same else topic, project_dir=os.path.realpath(project_dir))
+    elif prev.get("topic"):
+        entry.update(topic=prev["topic"], project_dir=prev.get("project_dir") or "")
+    convs[cid] = entry
+    return prev
+
+
+def topic_rows(pool: dict, project_dir=None) -> list[dict]:
+    """분야별 대화를 최근에 쓴 순서로 돌려준다."""
+    want = os.path.realpath(str(project_dir)) if project_dir else ""
+    rows = [
+        {"conv_id": cid, **e}
+        for cid, e in (pool.get("conversations") or {}).items()
+        if isinstance(e, dict) and e.get("topic") and (not want or e.get("project_dir") == want)
+    ]
+    return sorted(rows, key=lambda e: -float(e.get("last_used_ts") or 0.0))
+
+
+def topic_names(pool: dict, project_dir) -> list[str]:
+    return list(dict.fromkeys(e["topic"] for e in topic_rows(pool, project_dir)))
+
+
 def prune_idle_pool_entries(pool: dict, max_idle_per_mount: int | None = None) -> int:
     """每个挂载目录最多保留 K 个空闲对话，多余条目从 conv_pool.json 摘除（只不复用、不碰侧边栏）；活跃 busy 与保留期内对话不动。"""
     limit = get_max_idle_convs_per_mount() if max_idle_per_mount is None else max(MIN_IDLE_CONVS_PER_MOUNT, int(max_idle_per_mount))
+    topic_limit = get_max_topic_convs_per_mount()
     convs = pool.get("conversations")
-    if not isinstance(convs, dict) or len(convs) <= limit:
+    if not isinstance(convs, dict) or len(convs) <= min(limit, topic_limit):
         return 0
     now = time.time()
-    by_mount: dict[str, list[tuple[int, float, int, str]]] = {}
+    by_mount: dict[tuple[str, bool], list[tuple[int, float, int, str]]] = {}
     for cid, entry in list(convs.items()):
         if not isinstance(entry, dict):
             continue
@@ -1537,18 +1637,19 @@ def prune_idle_pool_entries(pool: dict, max_idle_per_mount: int | None = None) -
         last_done = entry.get("last_done")
         last_outcome = str(entry.get("last_outcome") or "")
         healthy = (last_done is not False) and (last_outcome in ("", "done"))
-        by_mount.setdefault(mount_key, []).append((
+        by_mount.setdefault((mount_key, bool(entry.get("topic"))), []).append((
             0 if healthy else 1,
             -float(entry.get("last_used_ts") or 0.0),
             int(entry.get("turns") or 0),
             cid,
         ))
     pruned = 0
-    for entries in by_mount.values():
-        if len(entries) <= limit:
+    for (_mount, has_topic), entries in by_mount.items():
+        keep = topic_limit if has_topic else limit
+        if len(entries) <= keep:
             continue
         entries.sort()
-        for _health_rank, _neg_ts, _turns, cid in entries[limit:]:
+        for _health_rank, _neg_ts, _turns, cid in entries[keep:]:
             if cid in convs:
                 del convs[cid]
                 pruned += 1
@@ -1559,8 +1660,17 @@ def save_pool(pool: dict):
     ensure_state_dirs()
     prune_idle_pool_entries(pool)
     tmp = POOL_FILE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(pool, ensure_ascii=False, indent=2), encoding="utf-8")
+    text = json.dumps(pool, ensure_ascii=False, indent=2)
+    tmp.write_text(text, encoding="utf-8")
     tmp.replace(POOL_FILE)
+    if POOL_BACKUP_FILE:
+        try:
+            POOL_BACKUP_FILE.parent.mkdir(parents=True, exist_ok=True)
+            btmp = POOL_BACKUP_FILE.with_suffix(".tmp")
+            btmp.write_text(text, encoding="utf-8")
+            btmp.replace(POOL_BACKUP_FILE)
+        except OSError:
+            pass
 
 
 def reap_dead_pool_leases(pool: dict) -> bool:
@@ -1603,11 +1713,16 @@ def _latest_task_unfinished_conv_ids() -> set[str]:
     }
 
 
-def pool_candidates_for_mount(pool: dict, mount_dir: str) -> tuple[list[str], list[str]]:
+def pool_candidates_for_mount(pool: dict, mount_dir: str, topic: str = "", project_dir: str = "") -> tuple[list[str], list[str]]:
     """返回 (preferred_idle_conv_ids, excluded_conv_ids)。
     - preferred: 属于 mount_dir、空闲、未在原主人保留期内且上一件已写 DONE 的会话，按历史轮数升序、最近使用时间升序排列。
     - excluded: 正被活跃进程占用、仍在原主人保留期内(reserved_until > now)、上一件未写 DONE/处于 needs_attention、或登记为其他 mount_dir 的会话。
+
+    분야(topic)가 있으면: 같은 프로젝트·같은 분야 대화를 먼저(추가 요청용 잠금과 상관없이), 다음으로 아직 한 번도 안 쓴 대화 칸만 고른다.
+    분야가 없으면: 분야가 정해진 대화는 건드리지 않는다.
     """
+    want_topic = topic_key(topic)
+    want_project = os.path.realpath(str(project_dir)) if project_dir else ""
     mount_canon = os.path.realpath(mount_dir) if mount_dir else ""
     unfinished_convs = _latest_task_unfinished_conv_ids()
     now = time.time()
@@ -1623,11 +1738,17 @@ def pool_candidates_for_mount(pool: dict, mount_dir: str) -> tuple[list[str], li
         if status == "busy" and pid_alive(bpid):
             excluded.append(cid)
             continue
+        entry_topic = topic_key(entry.get("topic"))
+        same_topic = bool(want_topic) and entry_topic == want_topic and entry.get("project_dir") == want_project
+        unused_slot = not entry_topic and int(entry.get("turns") or 0) == 0
+        if (want_topic and not (same_topic or unused_slot)) or (not want_topic and entry_topic):
+            excluded.append(cid)
+            continue
         try:
             reserved_until = float(entry.get("reserved_until") or 0.0)
         except (ValueError, TypeError):
             reserved_until = 0.0
-        if reserved_until > now:
+        if reserved_until > now and not same_topic:
             excluded.append(cid)
             continue
         last_done = entry.get("last_done")
@@ -1636,7 +1757,9 @@ def pool_candidates_for_mount(pool: dict, mount_dir: str) -> tuple[list[str], li
             excluded.append(cid)
             continue
         if mount_canon and emount == mount_canon:
-            preferred.append((int(entry.get("turns") or 0), float(entry.get("last_used_ts") or 0.0), cid))
+            last_used = float(entry.get("last_used_ts") or 0.0)
+            # 같은 분야 대화는 최근에 쓴 것부터, 나머지는 원래대로 적게 쓴 것부터
+            preferred.append((-1, -last_used, cid) if same_topic else (int(entry.get("turns") or 0), last_used, cid))
         elif emount and mount_canon and emount != mount_canon:
             excluded.append(cid)
     preferred.sort(key=lambda x: (x[0], x[1], x[2]))
@@ -1741,6 +1864,7 @@ def dispatch_new_conversation_locked(
     allow_open_panel: bool,
     conv_title: str = "",
     app_tag: str = "",
+    topic: str = "",
 ) -> tuple[int, dict, str]:
     """在 dispatch.lock 保护下排除所有已知旧会话并强制改开新对话重派一次。"""
     ensure_state_dirs()
@@ -1756,6 +1880,8 @@ def dispatch_new_conversation_locked(
         for cid in all_excluded:
             helper_args += ["--exclude-conv", cid]
         helper_args.append("--allow-folder-menu")
+        if topic:
+            helper_args.append("--registered-only")
         if allow_open_panel:
             helper_args.append("--allow-open-panel")
         code, resp = run_helper_json(helper_args)
@@ -1764,17 +1890,7 @@ def dispatch_new_conversation_locked(
             actual_mount_now = os.path.realpath(resp.get("mount_dir") or mount_dir or str(project_dir))
             if new_cid:
                 convs = pool.setdefault("conversations", {})
-                prev_turns = int((convs.get(new_cid) or {}).get("turns") or 0)
-                convs[new_cid] = {
-                    "mount_dir": actual_mount_now,
-                    "status": "busy",
-                    "busy_pid": my_pid,
-                    "task_id": task_id,
-                    "turns": prev_turns + 1,
-                    "last_used_ts": time.time(),
-                    "last_done": False,
-                    "last_outcome": "running",
-                }
+                lease_conv_entry(convs, new_cid, actual_mount_now, my_pid, task_id, topic=topic, project_dir=str(project_dir))
                 if conv_title:
                     convs[new_cid]["conv_title"] = conv_title
                 if app_tag:
@@ -2165,6 +2281,7 @@ def cmd_pool_status(_args) -> int:
         print(
             f"  - {cid} | 연결={entry.get('mount_dir')} | 상태={entry.get('status')} "
             f"| PID={entry.get('busy_pid', 0)} | 사용 횟수={entry.get('turns', 0)}"
+            + (f" | 분야={entry['topic']} | 프로젝트={entry.get('project_dir')}" if entry.get("topic") else "")
         )
     return 0
 
@@ -2338,6 +2455,13 @@ def cmd_status(args) -> int:
     else:
         print("지금 실행 중인 작업이 없습니다.")
 
+    rows = topic_rows(load_pool(), args.dir)
+    if rows:
+        print(f"\n분야별 대화({len(rows)}개, 같은 프로젝트에서 같은 분야 이름을 쓰면 이어서 씁니다):")
+        for e in rows:
+            last = time.strftime("%m-%d %H:%M", time.localtime(float(e.get("last_used_ts") or 0.0)))
+            print(f"  - 분야={e['topic']} | 프로젝트={e.get('project_dir')} | 상태={e.get('status')} | 작업 {e.get('turns', 0)}번 | 마지막 {last} | 대화={e['conv_id']}")
+
     show_recent = recent if args.all else recent[:5]
     if show_recent:
         print(f"\n최근 작업 기록({len(recent)}건 중 {len(show_recent)}건 표시):")
@@ -2372,8 +2496,9 @@ def cmd_run(args) -> int:
     allow_open_panel = bool(
         args.allow_open_panel or os.environ.get("GEMINI_APP_RUN_ALLOW_OPEN_PANEL") == "1"
     )
+    # 알맞은 대화가 없으면 새 대화를 만든다(끄려면 GEMINI_APP_RUN_ALLOW_FOLDER_MENU=0)
     allow_folder_menu = bool(
-        args.allow_folder_menu or os.environ.get("GEMINI_APP_RUN_ALLOW_FOLDER_MENU") == "1"
+        args.allow_folder_menu or os.environ.get("GEMINI_APP_RUN_ALLOW_FOLDER_MENU", "").strip() != "0"
     )
 
     # 先只读解析最深已连接父目录（不碰 Gemini UI、不抢前台）
@@ -2397,7 +2522,9 @@ def cmd_run(args) -> int:
         return 2
 
     target_conv_id = (getattr(args, "conv_id", None) or "").strip()
-    prompt = build_followup_prompt(project_dir, mount_dir, task_id) if target_conv_id else build_prompt(project_dir, mount_dir, task_id)
+    # 추가 요청은 원래 대화의 분야를 그대로 따르므로 --topic을 보지 않는다
+    topic = "" if target_conv_id else clean_topic(getattr(args, "topic", None))
+    prompt = build_followup_prompt(project_dir, mount_dir, task_id) if target_conv_id else build_prompt(project_dir, mount_dir, task_id, topic)
     effective_model = (getattr(args, "model", None) or "").strip() or os.environ.get("GEMINI_APP_DEFAULT_MODEL", "").strip()
     requested_model_tier = effective_model or detect_brief_model_tier(brief_dst)
     model_probe = probe_model_tier() if (requested_model_tier == "strongest" or os.environ.get("GEMINI_APP_PROBE_MODEL") == "1") else {"model_readable": False, "model_tier": "", "message": "default_tier_no_probe"}
@@ -2420,6 +2547,7 @@ def cmd_run(args) -> int:
         "line": line_name,
         "app_tag": app_tag,
         "conv_title": conv_title,
+        "topic": topic,
         "task_id": task_id,
         "pid": os.getpid(),
         "status": "queued",
@@ -2564,18 +2692,8 @@ def cmd_run(args) -> int:
                             resp.setdefault("mount_dir", target_mount)
                             actual_mount_now = os.path.realpath(resp.get("mount_dir") or target_mount)
                             convs = pool.setdefault("conversations", {})
-                            prev_entry = convs.get(target_conv_id) or {}
-                            prev_turns = int(prev_entry.get("turns") or 0)
-                            convs[target_conv_id] = {
-                                "mount_dir": actual_mount_now,
-                                "status": "busy",
-                                "busy_pid": my_pid,
-                                "task_id": task_id,
-                                "turns": prev_turns + 1,
-                                "last_used_ts": time.time(),
-                                "last_done": False,
-                                "last_outcome": "running",
-                            }
+                            prev_entry = lease_conv_entry(convs, target_conv_id, actual_mount_now, my_pid, task_id)
+                            state["topic"] = str(prev_entry.get("topic") or "")
                             eff_title = conv_title or str(prev_entry.get("conv_title") or "")
                             eff_tag = app_tag or str(prev_entry.get("app_tag") or "")
                             if eff_title:
@@ -2640,7 +2758,7 @@ def cmd_run(args) -> int:
                     pool = load_pool()
                     if reap_dead_pool_leases(pool):
                         save_pool(pool)
-                pref_candidates, excl_candidates = pool_candidates_for_mount(pool, mount_dir or str(project_dir))
+                pref_candidates, excl_candidates = pool_candidates_for_mount(pool, mount_dir or str(project_dir), topic, str(project_dir))
                 if force_new_conv:
                     pref_candidates = []
                     excl_candidates = sorted(set(excl_candidates) | set(pool.get("conversations", {}).keys()) | local_excluded_convs)
@@ -2711,7 +2829,7 @@ def cmd_run(args) -> int:
                     pool = load_pool()
                     if reap_dead_pool_leases(pool):
                         save_pool(pool)
-                preferred_convs, excluded_convs = pool_candidates_for_mount(pool, mount_dir or str(project_dir))
+                preferred_convs, excluded_convs = pool_candidates_for_mount(pool, mount_dir or str(project_dir), topic, str(project_dir))
                 if force_new_conv:
                     preferred_convs = []
                     excluded_convs = sorted(set(excluded_convs) | set(pool.get("conversations", {}).keys()) | local_excluded_convs)
@@ -2736,6 +2854,8 @@ def cmd_run(args) -> int:
                         helper_args += ["--exclude-conv", cid]
                     if allow_folder_menu or force_new_conv:
                         helper_args.append("--allow-folder-menu")
+                    if topic:
+                        helper_args.append("--registered-only")
                     if allow_open_panel:
                         helper_args.append("--allow-open-panel")
 
@@ -2753,17 +2873,8 @@ def cmd_run(args) -> int:
                         actual_mount_now = os.path.realpath(resp.get("mount_dir") or mount_dir or str(project_dir))
                         if cid:
                             convs = pool.setdefault("conversations", {})
-                            prev_turns = int((convs.get(cid) or {}).get("turns") or 0)
-                            convs[cid] = {
-                                "mount_dir": actual_mount_now,
-                                "status": "busy",
-                                "busy_pid": my_pid,
-                                "task_id": task_id,
-                                "turns": prev_turns + 1,
-                                "last_used_ts": time.time(),
-                                "last_done": False,
-                                "last_outcome": "running",
-                            }
+                            prev_entry = lease_conv_entry(convs, cid, actual_mount_now, my_pid, task_id, topic=topic, project_dir=str(project_dir))
+                            state["topic_reused"] = bool(topic and topic_key(prev_entry.get("topic")) == topic_key(topic))
                             if conv_title:
                                 convs[cid]["conv_title"] = conv_title
                             if app_tag:
@@ -2772,6 +2883,8 @@ def cmd_run(args) -> int:
                             leased_conv_id = cid
                             if conv_title:
                                 rename_ok, rename_err = rename_conversation_best_effort(cid, conv_title)
+                            if topic:
+                                state["project_topics"] = topic_names(pool, project_dir)
                     elif code == 14 and resp.get("dispatch_mode", "reuse") != "new_menu" and not is_maybe_sent(resp) and redispatch_count < MAX_REDISPATCH_NEW_CONV:
                         bad_cid = resp.get("conv_id") or ""
                         if bad_cid:
@@ -2911,6 +3024,8 @@ def cmd_run(args) -> int:
 
     skip_note = ", 백업 한도 안내는 뒤에서 건너뜀" if backup_skipped else ""
     conv_note = f", 대화={leased_conv_id}" if leased_conv_id else ""
+    if topic:
+        conv_note += f", 분야={topic}({'이어서' if state.get('topic_reused') else '새로'})"
     restore_note = ""
     if dispatch_mode == "new_menu" or desktop_restored:
         rsec_str = f"{float(restore_sec):.2f}s" if restore_sec is not None else "0.00s"
@@ -3321,6 +3436,7 @@ def cmd_run(args) -> int:
                                             allow_open_panel,
                                             conv_title=conv_title,
                                             app_tag=app_tag,
+                                            topic=topic,
                                         )
                                         if r_code == 0 and r_resp.get("ok"):
                                             leased_conv_id = new_cid
@@ -3450,6 +3566,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--brief", help="작업 지시서 파일 경로(<프로젝트 폴더>/.gemini-task/<시각>/brief.md로 복사됨)")
     p.add_argument("--model", help="Gemini.app에서 쓸 모델 이름(예: Neon / Hydrogen). 없으면 GEMINI_APP_DEFAULT_MODEL을 읽거나 앱의 현재 모델을 그대로 씁니다")
     p.add_argument("--conv-id", help="다시 쓰거나 확인할 대화 ID(추가 요청, conv-health, rename-conv에서 사용)")
+    p.add_argument("--topic", help="작업 분야 이름(예: 로그인 화면, 단위 테스트). 같은 프로젝트에서 이름이 같으면 그 대화를 이어 쓰고, 다르면 새 대화를 만듭니다")
     p.add_argument("--conv-title", help="작업을 맡긴 뒤 사이드바 대화에 붙일 이름(28자 이하)")
     p.add_argument("--title", help="rename-conv와 함께 사용: 새 이름")
     p.add_argument("--app-tag", help="실행 폴더의 네 자리 짧은 번호(작업 상태와 대화 칸 기록에 남음)")
@@ -3459,7 +3576,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--count", type=int, default=1, help="prepare-pool과 함께 사용: 미리 만들 대화 칸 수(기본 1)")
     p.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_MIN, help="result.md 마지막 줄 DONE을 기다릴 제한 시간(단위: 분, 기본 15)")
     p.add_argument("--poll", type=float, default=DEFAULT_POLL_SEC, help="result.md를 확인하는 간격(초, 기본 2)")
-    p.add_argument("--allow-folder-menu", action="store_true", help="쉬는 대화 칸이 없을 때 폴더 메뉴를 띄워 새로 만드는 것을 허용(기본은 막음: 창이 뜨거나 초점을 뺏지 않게)")
+    p.add_argument("--allow-folder-menu", action="store_true", help="알맞은 대화가 없을 때 폴더 메뉴로 새로 만드는 것을 허용(이 Fork는 기본으로 켜짐, GEMINI_APP_RUN_ALLOW_FOLDER_MENU=0으로 끔. 원본이 막았던 이유: 창이 뜨거나 초점을 뺏지 않게)")
     p.add_argument("--allow-open-panel", action="store_true", help="예전 옵션 호환용: helper에 그대로 전달")
     p.add_argument("--all", action="store_true", help="status와 함께 사용: 지난 작업 기록까지 모두 표시")
     p.add_argument("--json", action="store_true", help="resolve-mount / pool-free / conv-health / rename-conv / read-model과 함께 사용: 원본 JSON 출력")

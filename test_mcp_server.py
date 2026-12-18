@@ -59,6 +59,8 @@ meta = {
     "timeout": timeout_val,
     "brief_path": brief_path,
 }
+if arg_val("--topic"):
+    meta.update(topic=arg_val("--topic"), topic_reused=False, project_topics=[arg_val("--topic"), "문서"])
 task_path.write_text(json.dumps(meta), encoding="utf-8")
 
 if "SLOW" in brief_text:
@@ -151,6 +153,16 @@ class McpServerTests(unittest.TestCase):
         res = mcp_server._run_dispatch(str(self.tmp), "FAIL_FAST", 5, background=True)
         self.assertTrue(res.get("isError"), res)
         self.assertIn("exit 13", res["content"][0]["text"])
+
+    def test_topic_is_passed_and_reported(self) -> None:
+        tool = next(x for x in mcp_server.TOOLS if x["name"] == "dispatch")
+        self.assertIn("topic", tool["inputSchema"]["required"])
+        req = {"id": 1, "method": "tools/call", "params": {"name": "dispatch", "arguments": {"dir": str(self.tmp), "brief_text": "FAST", "topic": " 로그인 화면 "}}}
+        payload = json.loads(mcp_server.handle_request(req)["result"]["content"][0]["text"])
+        self.assertEqual((payload["topic"], payload["conversation"], payload["project_topics"]), ("로그인 화면", "new", ["로그인 화면", "문서"]))
+        req["params"]["arguments"].pop("topic")
+        payload = json.loads(mcp_server.handle_request(req)["result"]["content"][0]["text"])
+        self.assertNotIn("topic", payload)
 
     def test_status_missing_task_id_returns_error(self) -> None:
         res = mcp_server._run_status(task_id="non-existent-task-id")

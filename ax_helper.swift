@@ -1036,7 +1036,8 @@ func selectReusableMountedConversation(
     _ axApp: AXUIElement,
     mountCanonical: String,
     preferredConvIds: [String],
-    excludedConvIds: Set<String>
+    excludedConvIds: Set<String>,
+    registeredOnly: Bool = false
 ) -> ReuseSelectionOutcome {
     guard ensureSidebarVisible(axApp), let mw = getMainWindow(axApp) else {
         return ReuseSelectionOutcome(
@@ -1078,7 +1079,8 @@ func selectReusableMountedConversation(
 
     // 2. 其次扫描侧边栏其他未排除的空闲自动化会话（仅限最多 kMaxReuseScanCandidates 条）
     var extraCount = 0
-    for it in allItems {
+    // 분야를 정한 작업은 목록에 있는 대화만 쓴다(registeredOnly)
+    for it in (registeredOnly ? [] : allItems) {
         if seen.contains(it.id) { continue }
         if excludedConvIds.contains(it.id) {
             continue
@@ -2492,6 +2494,7 @@ if cmd == "dispatch" {
     var prompt = ""
     var targetModel = ""
     var allowFolderMenu = false
+    var registeredOnly = false
     var skipPostWait = false
     var preferredConvIds: [String] = []
     var excludedConvIds: Set<String> = []
@@ -2517,6 +2520,9 @@ if cmd == "dispatch" {
             i += 2
         } else if args[i] == "--allow-folder-menu" {
             allowFolderMenu = true
+            i += 1
+        } else if args[i] == "--registered-only" {
+            registeredOnly = true
             i += 1
         } else if args[i] == "--skip-post-wait" {
             skipPostWait = true
@@ -2580,7 +2586,8 @@ if cmd == "dispatch" {
         axApp,
         mountCanonical: resolvedMount,
         preferredConvIds: preferredConvIds,
-        excludedConvIds: excludedConvIds
+        excludedConvIds: excludedConvIds,
+        registeredOnly: registeredOnly
     )
     if reuse.ok, let cid = reuse.convId {
         selectedConvId = cid
@@ -2630,6 +2637,31 @@ if cmd == "dispatch" {
         }
         folderMode = conn.mode
         dispatchMode = "new_menu"
+        // 새 대화에서도 --model을 지킨다(예전에는 조용히 무시됐음)
+        var newModel = readCurrentModelName(axApp) ?? ""
+        var newModelChanged = false
+        if !targetModel.isEmpty {
+            let mRes = selectModelIfNeeded(axApp, targetModel: targetModel)
+            newModel = mRes.currentModel
+            newModelChanged = mRes.changed
+            if !mRes.ok {
+                emitAndExit(JSONResult(
+                    ok: false,
+                    code: 14,
+                    error: mRes.error ?? "모델을 바꾸지 못했습니다",
+                    folder_mode: folderMode,
+                    mount_dir: conn.mountDir,
+                    target_dir: absDir,
+                    foreground_sec: 0.0,
+                    prev_app: snapshot.prevAppName,
+                    dispatch_mode: dispatchMode,
+                    model_tier: newModel,
+                    model_readable: !newModel.isEmpty,
+                    model_changed: false,
+                    available_models: mRes.availableModels.isEmpty ? nil : mRes.availableModels
+                ))
+            }
+        }
         let sent = inputAndSendPromptBackground(axApp, prompt: prompt, skipPostWait: skipPostWait)
         if !sent.ok {
             emitAndExit(JSONResult(
@@ -2650,7 +2682,7 @@ if cmd == "dispatch" {
             ))
         }
         var newCid = ""
-        _ = waitUntil(timeoutSec: 3.0, intervalMs: 120) {
+        _ = waitUntil(timeoutSec: 10.0, intervalMs: 120) {
             guard let w2 = getMainWindow(axApp) else { return false }
             if let added = listSidebarConversations(w2).first(where: { !beforeIds.contains($0.id) }) {
                 newCid = added.id
@@ -2675,7 +2707,10 @@ if cmd == "dispatch" {
             desktop_restored: r.restored,
             gemini_prev_state: snapshot.geminiPrevState,
             restore_steps: r.steps,
-            restore_sec: r.elapsedSec
+            restore_sec: r.elapsedSec,
+            model_tier: newModel,
+            model_readable: !newModel.isEmpty,
+            model_changed: newModelChanged
         ))
     } else {
         // 仅当目标目录的已登记槽位真实忙碌时才标 pool_all_busy=true，避免因无关会话或坏槽位触发上层循环重扫
